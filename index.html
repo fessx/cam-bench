@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Step 1 v2 — Multi-Test & Multi-Depth Bench</title>
+  <title>Step 1 v3 — Camera Bench, Pre-Rotation & Anti-Cheat</title>
   <style>
     :root {
       --bg: #0b0d12;
@@ -39,8 +39,8 @@
       border-radius: 10px; padding: 5px 6px; text-align: center;
     }
     .card .lbl { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-    .card .val { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 1px; }
-    .card .sub { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .card .val { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 1px; }
+    .card .sub { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .stage {
       position: relative; flex: 1; min-height: 180px;
       background: #000; border: 2px solid var(--border); border-radius: 12px;
@@ -53,10 +53,18 @@
     #overlay { touch-action: none; display: block; }
     .banner {
       position: absolute; top: 6px; left: 6px; right: 6px;
-      background: rgba(11, 13, 18, 0.8); backdrop-filter: blur(6px);
+      background: rgba(11, 13, 18, 0.82); backdrop-filter: blur(6px);
       border: 1px solid var(--border); border-radius: 8px;
       padding: 5px 8px; font-size: 11px; text-align: center; pointer-events: none;
     }
+    .cheat-badge {
+      position: absolute; top: 38px; left: 50%; transform: translateX(-50%);
+      background: rgba(185, 28, 28, 0.92); color: #fff;
+      font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+      display: none; pointer-events: none; white-space: nowrap;
+      border: 1px solid rgba(255,255,255,0.25);
+    }
+    .cheat-badge.show { display: block; }
     .rec-badge {
       position: absolute; bottom: 8px; left: 8px;
       background: rgba(185, 28, 28, 0.9); color: #fff;
@@ -64,6 +72,15 @@
       display: none; pointer-events: none; font-variant-numeric: tabular-nums;
     }
     .rec-badge.show { display: block; }
+    .ref-pill {
+      position: absolute; bottom: 8px; right: 8px;
+      background: rgba(21, 25, 35, 0.88); color: var(--warn);
+      border: 1px solid var(--warn); border-radius: 999px;
+      font-size: 11px; font-weight: 700; padding: 5px 10px;
+      cursor: pointer; backdrop-filter: blur(6px);
+    }
+    .ref-pill.ready { color: var(--ok); border-color: var(--ok); }
+    .ref-pill:disabled { opacity: 0.4; }
     .spark-wrap {
       height: 62px; background: var(--panel); border: 1px solid var(--border);
       border-radius: 10px; overflow: hidden; position: relative;
@@ -75,7 +92,7 @@
     button, select, input[type="number"] {
       background: var(--panel); color: var(--text);
       border: 1px solid var(--border); border-radius: 9px;
-      padding: 8px 8px; font-size: 12px; font-weight: 600;
+      padding: 8px 7px; font-size: 12px; font-weight: 600;
       cursor: pointer; min-width: 0;
     }
     .row > button, .row > select { flex: 1 1 0; }
@@ -139,9 +156,9 @@
         <div class="sub" id="mHold">Удерж: 0.0с</div>
       </div>
       <div class="card">
-        <div class="lbl">Yaw / Рот</div>
-        <div class="val" id="mYaw">--°</div>
-        <div class="sub" id="mMouth">J:-- R:--</div>
+        <div class="lbl">Roll / Rot</div>
+        <div class="val" id="mAngles">--°</div>
+        <div class="sub" id="mMouth">MR:-- S:--</div>
       </div>
       <div class="card">
         <div class="lbl" id="mDelLbl">FPS</div>
@@ -153,8 +170,10 @@
     <div class="stage" id="stage">
       <video id="video" playsinline autoplay muted></video>
       <canvas id="overlay"></canvas>
-      <div class="banner" id="banner">Нажмите «Старт» — загрузятся модели MediaPipe</div>
+      <div class="banner" id="banner">Нажмите «Старт» — загрузятся модели MediaPipe (v3)</div>
+      <div class="cheat-badge" id="cheatBadge">ЧИТ</div>
       <div class="rec-badge" id="recBadge">REC 0.0с</div>
+      <button class="ref-pill" id="btnFaceRef" disabled>Эталон лица</button>
     </div>
 
     <div class="spark-wrap">
@@ -162,24 +181,33 @@
     </div>
 
     <div class="row">
-      <select id="presetSel" aria-label="Сценарий теста" style="flex: 1.7">
+      <select id="presetSel" aria-label="Сценарий теста" style="flex: 1.5">
         <option value="norm_45">Норма (45°)</option>
         <option value="norm_60" selected>Норма (60°)</option>
         <option value="norm_90">Норма (90° профиль)</option>
         <option value="fast_tempo">Быстрый темп</option>
         <option value="deep_hold">Удержание (90%+)</option>
         <option value="cheat_perspective">Чит: перспектива</option>
+        <option value="cheat_open_air">Чит: воздух (рот откр)</option>
         <option value="cheat_closed_mouth">Чит: закрытый рот</option>
         <option value="cheat_hand">Чит: рука в зоне</option>
         <option value="custom">Свой тест</option>
       </select>
-      <select id="durSel" aria-label="Длительность" style="flex: 0.85">
+      <select id="rotSel" aria-label="Пре-поворот" style="flex: 0.9">
+        <option value="auto" selected>Rot:Auto</option>
+        <option value="0">Rot:0°</option>
+        <option value="45">Rot:+45°</option>
+        <option value="60">Rot:+60°</option>
+        <option value="-45">Rot:-45°</option>
+        <option value="-60">Rot:-60°</option>
+      </select>
+      <select id="durSel" aria-label="Длительность" style="flex: 0.65">
         <option value="15" selected>15с</option>
         <option value="30">30с</option>
         <option value="60">60с</option>
         <option value="0">Ручн.</option>
       </select>
-      <button id="btnSettings" style="flex: 0.95">Настр.</button>
+      <button id="btnSettings" style="flex: 0.7">Настр.</button>
     </div>
 
     <div class="row">
@@ -195,7 +223,7 @@
   <div class="drawer" id="drawer">
     <div class="sheet">
       <div class="sheet-head">
-        <span>Настройки стенда и тесты</span>
+        <span>Настройки стенда v3 и тесты</span>
         <button id="btnCloseDrawer">Закрыть</button>
       </div>
 
@@ -214,12 +242,20 @@
           <input id="lenInput" type="number" min="50" max="400" step="5" value="160" />
         </div>
         <div class="field">
-          <span>Коридор оси: <b id="corVal">25%</b></span>
-          <input id="corRange" type="range" min="10" max="50" value="25" />
+          <span>Коридор оси: <b id="corVal">30%</b></span>
+          <input id="corRange" type="range" min="15" max="55" value="30" />
         </div>
         <div class="field">
           <span>Сглаживание EMA: <b id="emaVal">0.35</b></span>
           <input id="emaRange" type="range" min="10" max="90" value="35" />
+        </div>
+        <div class="field">
+          <span>Порог масштаба лица: <b id="scaleVal">1.35×</b></span>
+          <input id="scaleRange" type="range" min="115" max="180" value="135" />
+        </div>
+        <div class="field">
+          <span>Порог вылета u: <b id="overVal">115%</b></span>
+          <input id="overRange" type="range" min="105" max="140" value="115" />
         </div>
         <div class="field">
           <span>Разрешение камеры</span>
@@ -229,7 +265,7 @@
           </select>
         </div>
         <div class="field">
-          <span>Трекинг рук (каждый 3-й кадр)</span>
+          <span>Трекинг рук (раз в 7 кадров)</span>
           <button id="btnHandToggle" class="active">Руки: Вкл</button>
         </div>
       </div>
@@ -258,9 +294,11 @@
     const FACE_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
     const HAND_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
 
-    const LS_TESTS_KEY = "dt_bench_v2_tests";
-    const LS_CAL_KEY = "dt_bench_v2_cal";
+    const LS_TESTS_KEY = "dt_bench_v3_tests";
+    const LS_CAL_KEY = "dt_bench_v3_cal";
+    const LS_CAL_V2_FALLBACK = "dt_bench_v2_cal";
     const DEPTH_ZONES = [25, 50, 75, 90, 100];
+    const HAND_EVERY_N = 7;
 
     const els = {
       video: document.getElementById("video"),
@@ -268,17 +306,20 @@
       spark: document.getElementById("spark"),
       stage: document.getElementById("stage"),
       banner: document.getElementById("banner"),
+      cheatBadge: document.getElementById("cheatBadge"),
       recBadge: document.getElementById("recBadge"),
+      btnFaceRef: document.getElementById("btnFaceRef"),
       mDepth: document.getElementById("mDepth"),
       mMm: document.getElementById("mMm"),
       mZone: document.getElementById("mZone"),
       mHold: document.getElementById("mHold"),
-      mYaw: document.getElementById("mYaw"),
+      mAngles: document.getElementById("mAngles"),
       mMouth: document.getElementById("mMouth"),
       mFps: document.getElementById("mFps"),
       mDelLbl: document.getElementById("mDelLbl"),
       mHand: document.getElementById("mHand"),
       presetSel: document.getElementById("presetSel"),
+      rotSel: document.getElementById("rotSel"),
       durSel: document.getElementById("durSel"),
       btnSettings: document.getElementById("btnSettings"),
       btnStart: document.getElementById("btnStart"),
@@ -295,6 +336,10 @@
       corVal: document.getElementById("corVal"),
       emaRange: document.getElementById("emaRange"),
       emaVal: document.getElementById("emaVal"),
+      scaleRange: document.getElementById("scaleRange"),
+      scaleVal: document.getElementById("scaleVal"),
+      overRange: document.getElementById("overRange"),
+      overVal: document.getElementById("overVal"),
       resSel: document.getElementById("resSel"),
       btnHandToggle: document.getElementById("btnHandToggle"),
       btnBeep: document.getElementById("btnBeep"),
@@ -306,6 +351,15 @@
 
     const ctx = els.canvas.getContext("2d");
     const sctx = els.spark.getContext("2d");
+
+    // Offscreen canvas для пре-поворота кадра перед FaceLandmarker
+    const ROT_SIZE = 448;
+    const rotCanvas = document.createElement("canvas");
+    rotCanvas.width = ROT_SIZE;
+    rotCanvas.height = ROT_SIZE;
+    const rctx = rotCanvas.getContext("2d", { alpha: false });
+
+    // Offscreen canvas для якоря штатива (в статичном углу кадра)
     const anchorCanvas = document.createElement("canvas");
     anchorCanvas.width = 16;
     anchorCanvas.height = 16;
@@ -324,13 +378,28 @@
     let soundOn = false;
     let handEnabled = true;
 
-    // Параметры калибровки (2..5 точек в 0..1 координатах canvas)
+    // Параметры калибровки и античита
     let calTargetCount = 4;
     let calPoints = [];
     let isCalibrating = false;
     let toyLengthMm = 160;
-    let corridorPct = 25;
+    let corridorPct = 30;
     let emaAlpha = 0.35;
+    let maxFaceScale = 1.35;
+    let maxOvershootPct = 115;
+    let faceHRef = 0; // Эталонная высота лица (faceH / canvasH)
+    let lastFaceHNorm = 0;
+
+    // Пре-поворот кадра
+    let rotMode = "auto"; // "auto" | "0" | "45" | "60" | "-45" | "-60"
+    let activeRotDeg = 0;
+    let lastGoodRotDeg = 0;
+    let faceLostSinceTs = 0;
+    let lastSweepTs = 0;
+    let sweepIdx = 0;
+
+    // Якорь в статичном углу кадра
+    let anchorCorner = { x: 0.06, y: 0.06 };
     let anchorRef = null;
     let lastAnchorDiff = 0;
 
@@ -349,7 +418,12 @@
     let fpsFrames = 0;
     let fpsWindowStart = performance.now();
 
-    // Кэш последнего детекта рук (обновляется каждый 3-й кадр)
+    // Фильтр флипов и гистерезис рта
+    let lastValidFaceTs = 0;
+    let lastValidYaw = 0, lastValidPitch = 0, lastValidRoll = 0;
+    let mouthOpenLatch = false;
+
+    // Кэш последнего детекта рук (раз в HAND_EVERY_N кадров)
     let cachedHand = { detected: 0, inZone: 0, minDist: 999, pts: [] };
 
     // Буфер графика
@@ -367,10 +441,25 @@
     let recReps = 0;
     let recRepDown = false;
 
+    function wrap180(deg) {
+      let a = ((deg + 180) % 360 + 360) % 360 - 180;
+      return a;
+    }
+
+    function updateFaceRefPill() {
+      if (faceHRef > 0) {
+        els.btnFaceRef.classList.add("ready");
+        els.btnFaceRef.textContent = `Эталон: ${(faceHRef * 100).toFixed(0)}%`;
+      } else {
+        els.btnFaceRef.classList.remove("ready");
+        els.btnFaceRef.textContent = "Задать эталон";
+      }
+    }
+
     // --- Восстановление из localStorage ---
     function loadSavedState() {
       try {
-        const rawCal = localStorage.getItem(LS_CAL_KEY);
+        const rawCal = localStorage.getItem(LS_CAL_KEY) || localStorage.getItem(LS_CAL_V2_FALLBACK);
         if (rawCal) {
           const c = JSON.parse(rawCal);
           if (Array.isArray(c.calPoints) && c.calPoints.length >= 2) {
@@ -382,8 +471,13 @@
           if (c.toyLengthMm) { toyLengthMm = c.toyLengthMm; els.lenInput.value = String(toyLengthMm); }
           if (c.corridorPct) { corridorPct = c.corridorPct; els.corRange.value = String(corridorPct); els.corVal.textContent = corridorPct + "%"; }
           if (c.emaAlpha) { emaAlpha = c.emaAlpha; els.emaRange.value = String(Math.round(emaAlpha * 100)); els.emaVal.textContent = emaAlpha.toFixed(2); }
+          if (c.maxFaceScale) { maxFaceScale = c.maxFaceScale; els.scaleRange.value = String(Math.round(maxFaceScale * 100)); els.scaleVal.textContent = maxFaceScale.toFixed(2) + "×"; }
+          if (c.maxOvershootPct) { maxOvershootPct = c.maxOvershootPct; els.overRange.value = String(maxOvershootPct); els.overVal.textContent = maxOvershootPct + "%"; }
+          if (c.faceHRef) { faceHRef = c.faceHRef; }
+          if (c.rotMode) { rotMode = c.rotMode; els.rotSel.value = rotMode; }
         }
       } catch (_) {}
+      updateFaceRefPill();
 
       try {
         const rawTests = localStorage.getItem(LS_TESTS_KEY);
@@ -398,7 +492,7 @@
     function persistCal() {
       try {
         localStorage.setItem(LS_CAL_KEY, JSON.stringify({
-          calPoints, toyLengthMm, corridorPct, emaAlpha
+          calPoints, toyLengthMm, corridorPct, emaAlpha, maxFaceScale, maxOvershootPct, faceHRef, rotMode
         }));
       } catch (_) {}
     }
@@ -433,8 +527,8 @@
         item.className = "test-item";
         item.innerHTML = `
           <div>
-            <b>#${idx + 1} · ${t.preset}</b> (${(s.durationMs / 1000).toFixed(1)}с, ${s.avgFps} FPS)
-            <div class="meta">Лицо: ${s.facePct}% · Макс: ${s.maxDepthPct}% (${s.maxDepthMm}мм) · Повт: ${s.reps} · Yaw: ${s.avgYaw}° · Рука: ${s.handInZonePct}%</div>
+            <b>#${idx + 1} · ${t.preset}</b> [${t.config.rotMode}] (${(s.durationMs / 1000).toFixed(1)}с, ${s.avgFps} FPS)
+            <div class="meta">Лицо: ${s.facePct}% · Валид: ${s.validPct}% · Макс: ${s.maxDepthPct}% · Повт: ${s.reps} · Roll: ${s.avgRoll}° · Rot: ${s.avgRotDeg}°</div>
           </div>
         `;
         const delBtn = document.createElement("button");
@@ -480,6 +574,27 @@
       if (e.target === els.drawer) els.drawer.classList.remove("open");
     });
 
+    els.rotSel.addEventListener("change", () => {
+      rotMode = els.rotSel.value;
+      if (rotMode !== "auto") {
+        activeRotDeg = Number(rotMode);
+        lastGoodRotDeg = activeRotDeg;
+      }
+      persistCal();
+    });
+
+    els.btnFaceRef.addEventListener("click", () => {
+      if (lastFaceHNorm > 0.04) {
+        faceHRef = Number(lastFaceHNorm.toFixed(4));
+        updateFaceRefPill();
+        persistCal();
+        beep(880, 0.06);
+        updateBanner(`Эталон лица сохранён (${(faceHRef * 100).toFixed(1)}% кадра)`);
+      } else {
+        updateBanner("Лицо не видно — повернитесь к камере и нажмите «Эталон лица»");
+      }
+    });
+
     els.ptsSel.addEventListener("change", () => {
       calTargetCount = Number(els.ptsSel.value);
       els.ptsLbl.textContent = `${calTargetCount} тчк`;
@@ -497,6 +612,16 @@
     els.emaRange.addEventListener("input", () => {
       emaAlpha = Number(els.emaRange.value) / 100;
       els.emaVal.textContent = emaAlpha.toFixed(2);
+      persistCal();
+    });
+    els.scaleRange.addEventListener("input", () => {
+      maxFaceScale = Number(els.scaleRange.value) / 100;
+      els.scaleVal.textContent = maxFaceScale.toFixed(2) + "×";
+      persistCal();
+    });
+    els.overRange.addEventListener("input", () => {
+      maxOvershootPct = Number(els.overRange.value);
+      els.overVal.textContent = maxOvershootPct + "%";
       persistCal();
     });
     els.btnBeep.addEventListener("click", () => {
@@ -640,6 +765,7 @@
         els.btnCam.disabled = true;
         els.btnCal.disabled = true;
         els.btnRec.disabled = true;
+        els.btnFaceRef.disabled = true;
         els.banner.textContent = "Остановлено";
         return;
       }
@@ -652,11 +778,14 @@
         running = true;
         lastVideoTime = -1;
         lastFrameTs = performance.now();
+        activeRotDeg = rotMode === "auto" ? 0 : Number(rotMode);
+        lastGoodRotDeg = activeRotDeg;
         els.btnStart.textContent = "Стоп";
         els.btnStart.classList.remove("primary");
         els.btnCam.disabled = false;
         els.btnCal.disabled = false;
         els.btnRec.disabled = false;
+        els.btnFaceRef.disabled = false;
         if (calPoints.length >= 2) captureAnchorPatch();
         updateBanner();
         loop();
@@ -671,7 +800,8 @@
       if (!running) return;
       facingMode = facingMode === "user" ? "environment" : "user";
       els.btnCam.textContent = facingMode === "user" ? "Фронт" : "Тыл";
-      calPoints = []; isCalibrating = false; anchorRef = null;
+      calPoints = []; isCalibrating = false; anchorRef = null; faceHRef = 0;
+      updateFaceRefPill();
       await startCamera();
       running = true;
       lastVideoTime = -1;
@@ -706,6 +836,10 @@
       calPoints.push({ x: nx, y: ny });
       if (calPoints.length >= calTargetCount) {
         isCalibrating = false;
+        if (lastFaceHNorm > 0.04) {
+          faceHRef = Number(lastFaceHNorm.toFixed(4));
+          updateFaceRefPill();
+        }
         persistCal();
         captureAnchorPatch();
       }
@@ -720,19 +854,42 @@
         const label = idx === 0 ? "КОНЧИК (0%)" : (idx === calTargetCount - 1 ? "ОСНОВАНИЕ (100%)" : `ТОЧКА ${idx + 1} (~${pct}%)`);
         els.banner.textContent = `Тап ${idx + 1}/${calTargetCount}: нажмите на ${label}`;
       } else if (calPoints.length >= 2) {
-        els.banner.textContent = `Ось готова (${calPoints.length} тчк, ${toyLengthMm} мм). Выберите пресет и жмите «● Тест»`;
+        const refHint = faceHRef > 0 ? "" : " · Нажмите «Задать эталон» в рабочей позе";
+        els.banner.textContent = `Ось готова (${calPoints.length} тчк, ${toyLengthMm} мм)${refHint}`;
       } else {
         els.banner.textContent = `Нажмите «Калибр.» и задайте ${calTargetCount} точки вдоль оси`;
       }
     }
 
-    // --- Якорь (контроль сдвига штатива у основания) ---
-    function sampleBasePatch() {
-      if (!els.video.videoWidth || calPoints.length < 2) return null;
+    // --- Якорь штатива в дальнем статичном углу кадра (фикс бага v2) ---
+    function pickStaticCorner() {
+      const corners = [
+        { x: 0.06, y: 0.06 },
+        { x: 0.94, y: 0.06 },
+        { x: 0.06, y: 0.94 },
+        { x: 0.94, y: 0.94 },
+      ];
+      if (calPoints.length < 2) return corners[0];
+      let best = corners[0], bestDist = -1;
+      for (const c of corners) {
+        let minD = Infinity;
+        for (const p of calPoints) {
+          const d = Math.hypot(c.x - p.x, c.y - p.y);
+          if (d < minD) minD = d;
+        }
+        if (minD > bestDist) {
+          bestDist = minD;
+          best = c;
+        }
+      }
+      return best;
+    }
+
+    function sampleAnchorPatch() {
+      if (!els.video.videoWidth) return null;
       const vw = els.video.videoWidth, vh = els.video.videoHeight;
-      const base = calPoints[calPoints.length - 1];
-      const rx = (facingMode === "user" ? 1 - base.x : base.x) * vw;
-      const ry = base.y * vh;
+      const rx = (facingMode === "user" ? 1 - anchorCorner.x : anchorCorner.x) * vw;
+      const ry = anchorCorner.y * vh;
       const sz = Math.max(16, Math.round(Math.min(vw, vh) * 0.08));
       const sx = Math.max(0, Math.min(vw - sz, rx - sz / 2));
       const sy = Math.max(0, Math.min(vh - sz, ry - sz / 2));
@@ -746,13 +903,14 @@
     }
 
     function captureAnchorPatch() {
-      anchorRef = sampleBasePatch();
+      anchorCorner = pickStaticCorner();
+      anchorRef = sampleAnchorPatch();
       lastAnchorDiff = 0;
     }
 
     function checkAnchorDiff() {
       if (!anchorRef) return 0;
-      const cur = sampleBasePatch();
+      const cur = sampleAnchorPatch();
       if (!cur) return 0;
       let sum = 0;
       for (let i = 0; i < 256; i++) sum += Math.abs(cur[i] - anchorRef[i]);
@@ -796,7 +954,6 @@
           bestDist = dist;
           bestProj = { x: px, y: py };
           bestArc = poly.cumLens[i] + u * len;
-          // Необрезанная проекция на крайних сегментах
           if (i === 0 && rawU < 0) {
             bestUnclampedArc = rawU * len;
           } else if (i === poly.pts.length - 2 && rawU > 1) {
@@ -843,7 +1000,6 @@
       ctx.save();
       if (poly) {
         const halfW = poly.totalLen * (corridorPct / 100);
-        // Коридор вокруг полилинии
         ctx.strokeStyle = "rgba(59, 130, 246, 0.16)";
         ctx.lineWidth = halfW * 2;
         ctx.lineCap = "round";
@@ -853,7 +1009,6 @@
         for (let i = 1; i < poly.pts.length; i++) ctx.lineTo(poly.pts[i].x, poly.pts[i].y);
         ctx.stroke();
 
-        // Главная кривая оси
         ctx.strokeStyle = "#38bdf8";
         ctx.lineWidth = 2.5;
         ctx.beginPath();
@@ -861,7 +1016,6 @@
         for (let i = 1; i < poly.pts.length; i++) ctx.lineTo(poly.pts[i].x, poly.pts[i].y);
         ctx.stroke();
 
-        // Отметки зон глубины (25, 50, 75, 90, 100%)
         ctx.font = "bold 11px sans-serif";
         for (const z of DEPTH_ZONES) {
           const p = pointAtFraction(z / 100, poly);
@@ -874,9 +1028,14 @@
           ctx.fillStyle = ctx.strokeStyle;
           ctx.fillText(`${z}%`, p.x + p.nx * 13, p.y + p.ny * 13);
         }
+
+        // Маркер статичного якоря в углу
+        const ax = anchorCorner.x * w, ay = anchorCorner.y * h;
+        ctx.strokeStyle = lastAnchorDiff > 18 ? "#ef4444" : "rgba(148,163,184,0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(ax - 8, ay - 8, 16, 16);
       }
 
-      // Калибровочные точки
       calPoints.forEach((cp, i) => {
         const x = cp.x * w, y = cp.y * h;
         ctx.fillStyle = i === 0 ? "#38bdf8" : (i === calPoints.length - 1 ? "#22c55e" : "#e2e8f0");
@@ -889,7 +1048,6 @@
       const w = els.spark.width, h = els.spark.height;
       sctx.clearRect(0, 0, w, h);
 
-      // Горизонтальные линии зон 25 / 50 / 75 / 90%
       for (const z of [25, 50, 75, 90]) {
         const y = h * (1 - z / 100);
         sctx.strokeStyle = z === 90 ? "rgba(34,197,94,0.45)" : (z === 75 ? "rgba(250,204,21,0.3)" : "rgba(148,163,184,0.2)");
@@ -907,7 +1065,7 @@
         const x2 = (i / (MAX_HIST - 1)) * w;
         const y1 = h - (prev.d / 100) * (h - 6 * devicePixelRatio) - 3 * devicePixelRatio;
         const y2 = h - (curr.d / 100) * (h - 6 * devicePixelRatio) - 3 * devicePixelRatio;
-        sctx.strokeStyle = curr.hand ? "#ef4444" : (curr.ok ? "#22c55e" : (curr.face ? "#f59e0b" : "#ef4444"));
+        sctx.strokeStyle = curr.cheat ? "#ef4444" : (curr.ok ? "#22c55e" : (curr.face ? "#f59e0b" : "#475569"));
         sctx.beginPath(); sctx.moveTo(x1, y1); sctx.lineTo(x2, y2); sctx.stroke();
       }
     }
@@ -944,19 +1102,32 @@
     function computeSummary(frames, zoneMs, reps) {
       const n = frames.length;
       if (n === 0) {
-        return { durationMs: 0, frameCount: 0, avgFps: 0, facePct: 0, handInZonePct: 0, maxDepthPct: 0, maxDepthMm: 0, reps: 0, avgYaw: 0 };
+        return { durationMs: 0, frameCount: 0, avgFps: 0, facePct: 0, validPct: 0, handInZonePct: 0, maxDepthPct: 0, maxDepthMm: 0, reps: 0, avgYaw: 0, avgRoll: 0, avgRotDeg: 0 };
       }
       const durationMs = frames[n - 1].t;
       const faceFrames = frames.filter((f) => f.f === 1);
+      const validFrames = frames.filter((f) => f.val === 1);
       const handZoneFrames = frames.filter((f) => f.hz === 1);
+      const flipFrames = frames.filter((f) => f.flp === 1);
       const depths = faceFrames.map((f) => f.e);
       const yaws = faceFrames.map((f) => f.y);
       const pitches = faceFrames.map((f) => f.p);
-      const rolls = faceFrames.map((f) => f.r);
+      const rolls = faceFrames.map((f) => f.rl); // фикс бага v2 (было f.r)
+      const rots = frames.map((f) => f.rot);
+      const scales = faceFrames.filter((f) => f.fs > 0).map((f) => f.fs);
       const jaws = faceFrames.map((f) => f.j);
       const rats = faceFrames.map((f) => f.mr);
       const offs = faceFrames.map((f) => f.o);
       const infs = frames.map((f) => f.inf);
+
+      const cheatCounts = { H: 0, U: 0, S: 0, M: 0, O: 0 };
+      for (const fr of frames) {
+        if (fr.ch) {
+          for (const code of fr.ch.split(",")) {
+            if (cheatCounts[code] !== undefined) cheatCounts[code]++;
+          }
+        }
+      }
 
       const sortedDepths = [...depths].sort((a, b) => a - b);
       const p95 = sortedDepths.length ? sortedDepths[Math.floor(sortedDepths.length * 0.95)] : 0;
@@ -970,6 +1141,8 @@
         avgInferMs: Number(avg(infs).toFixed(1)),
         maxInferMs: Math.max(...infs),
         facePct: Number(((faceFrames.length / n) * 100).toFixed(1)),
+        validPct: Number(((validFrames.length / n) * 100).toFixed(1)),
+        flipCount: flipFrames.length,
         handInZonePct: Number(((handZoneFrames.length / n) * 100).toFixed(1)),
         maxDepthPct: Number(maxD.toFixed(1)),
         p95DepthPct: Number(p95.toFixed(1)),
@@ -980,6 +1153,9 @@
         avgYaw: Number(avg(yaws).toFixed(1)),
         avgPitch: Number(avg(pitches).toFixed(1)),
         avgRoll: Number(avg(rolls).toFixed(1)),
+        avgRotDeg: Number(avg(rots).toFixed(1)),
+        avgFaceScale: scales.length ? Number(avg(scales).toFixed(2)) : 0,
+        cheatCounts,
         mouth: {
           jawMin: jaws.length ? Math.min(...jaws) : 0,
           jawMed: Number(median(jaws).toFixed(3)),
@@ -1020,37 +1196,39 @@
           facingMode,
           videoSize: [els.canvas.width, els.canvas.height],
           handEnabled,
+          handEveryN: HAND_EVERY_N,
+          rotMode,
           toyLengthMm,
           corridorPct,
           emaAlpha,
+          maxFaceScale,
+          maxOvershootPct,
+          faceHRef,
           calPoints: calPoints.map((p) => ({ x: Number(p.x.toFixed(4)), y: Number(p.y.toFixed(4)) })),
         },
         summary,
-        // Легенда коротких ключей кадров для экономии объёма JSON:
-        // t:ms, dt:ms, inf:inferMs, f:face(0/1), r:raw%, e:ema%, u:unclamped%, mm:depthMm,
-        // v:vel%/s, z:zoneIdx(0..4), o:offAxis%, cd:chinDepth%, nd:noseDepth%,
-        // y:yaw°, p:pitch°, rl:roll°, j:jawOpen, mf:mouthFunnel, mp:mouthPucker, mc:mouthClose,
-        // mr:lipGap/faceH, mw:mouthW/faceH, hd:handDetected, hz:handInZone, ho:handMinDist%, anc:anchorDiff
         frames: recFrames,
       };
       savedTests.push(testRecord);
       persistTests();
-      updateBanner(`Сохранён #${testRecord.id} (${recPreset}): ${summary.avgFps} FPS, лицо ${summary.facePct}%, макс ${summary.maxDepthPct}%, повт ${summary.reps}`);
+      updateBanner(`Сохранён #${testRecord.id} (${recPreset}): ${summary.avgFps} FPS, лицо ${summary.facePct}%, валид ${summary.validPct}%, повт ${summary.reps}`);
     }
 
     // --- Надёжный экспорт всех тестов в Safari / iOS ---
     els.btnExport.addEventListener("click", async () => {
       if (savedTests.length === 0) return;
       const exportObj = {
-        schemaVersion: 2,
+        schemaVersion: 3,
         exportedAt: new Date().toISOString(),
         userAgent: navigator.userAgent,
         depthZonesPct: DEPTH_ZONES,
         frameKeys: {
-          t: "ms_from_start", dt: "frame_dt_ms", inf: "infer_ms", f: "face_0_1",
+          t: "ms_from_start", dt: "frame_dt_ms", inf: "infer_ms", f: "face_0_1", flp: "flip_rejected_0_1",
+          val: "valid_anticheat_0_1", ch: "cheat_codes_H_U_S_M_O", rot: "pre_rot_deg",
           r: "raw_depth_pct", e: "ema_depth_pct", u: "unclamped_depth_pct", mm: "depth_mm",
           v: "vel_pct_per_sec", z: "zone_idx_0_to_4", o: "off_axis_pct",
           cd: "chin_depth_pct", nd: "nose_depth_pct",
+          fh: "faceH_div_canvasH", fs: "faceScale_vs_ref",
           y: "yaw_deg", p: "pitch_deg", rl: "roll_deg",
           j: "jawOpen", mf: "mouthFunnel", mp: "mouthPucker", mc: "mouthClose",
           mr: "lipGap_div_faceH", mw: "mouthW_div_faceH",
@@ -1059,9 +1237,8 @@
         tests: savedTests,
       };
       const jsonStr = JSON.stringify(exportObj);
-      const filename = `dt-bench-${savedTests.length}tests-${Date.now()}.json`;
+      const filename = `dt-bench-v3-${savedTests.length}tests-${Date.now()}.json`;
 
-      // 1. iOS Share Sheet (сохранение в Файлы / AirDrop / Telegram в 1 тап)
       try {
         const file = new File([jsonStr], filename, { type: "application/json" });
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -1072,7 +1249,6 @@
         if (err && err.name === "AbortError") return;
       }
 
-      // 2. Фолбэк: обычное скачивание файла по прямому тапу
       const blob = new Blob([jsonStr], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -1083,6 +1259,43 @@
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     });
+
+    // --- Пре-поворот входного кадра для FaceLandmarker ---
+    function prepareRotatedInput(video, w, h, deg) {
+      const diag = Math.hypot(w, h);
+      const scale = ROT_SIZE / diag;
+      const rad = (deg * Math.PI) / 180;
+      const half = ROT_SIZE / 2;
+
+      rctx.setTransform(1, 0, 0, 1, 0, 0);
+      rctx.fillStyle = "#000";
+      rctx.fillRect(0, 0, ROT_SIZE, ROT_SIZE);
+      rctx.translate(half, half);
+      rctx.rotate(rad);
+      rctx.scale(scale, scale);
+      rctx.drawImage(video, -w / 2, -h / 2, w, h);
+
+      return { scale, cos: Math.cos(rad), sin: Math.sin(rad), half };
+    }
+
+    function unrotateLandmark(lm, w, h, mirrored, rotInfo) {
+      if (!rotInfo) {
+        return {
+          x: (mirrored ? 1 - lm.x : lm.x) * w,
+          y: lm.y * h,
+        };
+      }
+      const ux = lm.x * ROT_SIZE - rotInfo.half;
+      const uy = lm.y * ROT_SIZE - rotInfo.half;
+      const dx = (ux * rotInfo.cos + uy * rotInfo.sin) / rotInfo.scale;
+      const dy = (-ux * rotInfo.sin + uy * rotInfo.cos) / rotInfo.scale;
+      const vx = w / 2 + dx;
+      const vy = h / 2 + dy;
+      return {
+        x: mirrored ? (w - vx) : vx,
+        y: vy,
+      };
+    }
 
     // --- Главный цикл ---
     function loop() {
@@ -1116,11 +1329,33 @@
       const poly = buildPolyline(w, h);
       drawAxis(w, h, poly);
 
+      // Выбор угла пре-поворота
+      if (rotMode !== "auto") {
+        activeRotDeg = Number(rotMode);
+      } else if (faceLostSinceTs > 0 && now - faceLostSinceTs > 350 && now - lastSweepTs > 220) {
+        // Поиск потерянного лица перебором углов вокруг последнего успешного
+        const sweepOffsets = [0, 30, -30, 60, -60, 90, -90];
+        const base = lastGoodRotDeg;
+        activeRotDeg = wrap180(base + sweepOffsets[sweepIdx % sweepOffsets.length]);
+        sweepIdx++;
+        lastSweepTs = now;
+      }
+
+      const useRotCanvas = Math.abs(activeRotDeg) >= 2;
+      let rotInfo = null;
+
       // Инференс
       const t0 = performance.now();
-      const faceRes = faceLandmarker.detectForVideo(video, inferTs);
+      let faceRes;
+      if (useRotCanvas) {
+        rotInfo = prepareRotatedInput(video, w, h, activeRotDeg);
+        faceRes = faceLandmarker.detectForVideo(rotCanvas, inferTs);
+      } else {
+        faceRes = faceLandmarker.detectForVideo(video, inferTs);
+      }
 
-      if (handEnabled && handLandmarker && frameCounter % 3 === 0) {
+      // HandLandmarker раз в HAND_EVERY_N кадров (~8-9 Гц)
+      if (handEnabled && handLandmarker && frameCounter % HAND_EVERY_N === 0) {
         const handRes = handLandmarker.detectForVideo(video, inferTs);
         let hDet = 0, hInZone = 0, hMinDist = 999;
         const hPts = [];
@@ -1140,13 +1375,13 @@
               }
             }
           }
-          if (poly && hMinDist <= corridorPct * 1.35) hInZone = 1;
+          if (poly && hMinDist <= corridorPct * 1.25) hInZone = 1;
         }
         cachedHand = { detected: hDet, inZone: hInZone, minDist: hMinDist, pts: hPts };
       }
       const inferMs = Math.round(performance.now() - t0);
 
-      // Проверка якоря каждые 10 кадров
+      // Проверка статичного якоря каждые 10 кадров
       if (poly && anchorRef && frameCounter % 10 === 0) {
         lastAnchorDiff = Number(checkAnchorDiff().toFixed(1));
       }
@@ -1160,98 +1395,166 @@
       }
 
       let faceFound = 0;
+      let flipRejected = 0;
       let rawDepth = 0, unclampedDepth = 0, offAxisPct = 0;
       let chinDepth = 0, noseDepth = 0;
-      let yaw = 0, pitch = 0, roll = 0;
+      let yaw = 0, pitch = 0, roll = 0, seenRoll = 0;
       let jawOpen = 0, mouthFunnel = 0, mouthPucker = 0, mouthClose = 0;
       let openRatio = 0, mouthWidthRatio = 0;
+      let faceHNorm = 0, faceScale = 0;
       let isValid = false;
+      let cheatCodes = [];
 
       if (faceRes.faceLandmarks && faceRes.faceLandmarks.length > 0) {
-        faceFound = 1;
-        const lms = faceRes.faceLandmarks[0];
-        const mapPt = (idx) => ({
-          x: (mirrored ? 1 - lms[idx].x : lms[idx].x) * w,
-          y: lms[idx].y * h,
-        });
-
-        const upperLip = mapPt(13);
-        const lowerLip = mapPt(14);
-        const leftCorner = mapPt(61);
-        const rightCorner = mapPt(291);
-        const forehead = mapPt(10);
-        const chin = mapPt(152);
-        const nose = mapPt(1);
-        const mouth = { x: (upperLip.x + lowerLip.x) / 2, y: (upperLip.y + lowerLip.y) / 2 };
-
-        const faceH = Math.max(1, Math.hypot(forehead.x - chin.x, forehead.y - chin.y));
-        const lipGap = Math.hypot(upperLip.x - lowerLip.x, upperLip.y - lowerLip.y);
-        const mouthW = Math.hypot(leftCorner.x - rightCorner.x, leftCorner.y - rightCorner.y);
-        openRatio = lipGap / faceH;
-        mouthWidthRatio = mouthW / faceH;
-
-        // Blendshapes
-        if (faceRes.faceBlendshapes && faceRes.faceBlendshapes[0]) {
-          for (const c of faceRes.faceBlendshapes[0].categories) {
-            if (c.categoryName === "jawOpen") jawOpen = c.score;
-            else if (c.categoryName === "mouthFunnel") mouthFunnel = c.score;
-            else if (c.categoryName === "mouthPucker") mouthPucker = c.score;
-            else if (c.categoryName === "mouthClose") mouthClose = c.score;
-          }
-        }
-
-        // Углы поворота головы из 4x4 матрицы трансформации
+        // Сначала извлекаем углы для проверки на флип меша
         if (faceRes.facialTransformationMatrixes && faceRes.facialTransformationMatrixes[0]) {
           const m = faceRes.facialTransformationMatrixes[0].data;
           const r00 = m[0], r10 = m[4], r20 = m[8], r21 = m[9], r22 = m[10];
           yaw = Math.atan2(-r20, Math.hypot(r21, r22)) * (180 / Math.PI);
           pitch = Math.atan2(r21, r22) * (180 / Math.PI);
-          roll = Math.atan2(r10, r00) * (180 / Math.PI);
+          seenRoll = Math.atan2(r10, r00) * (180 / Math.PI);
+          roll = wrap180(seenRoll - activeRotDeg);
         }
 
-        // Рисуем 3 контрольные точки лица: губы (красн), подбородок (голуб), нос (фиолет)
-        ctx.fillStyle = "#facc15";
-        for (const pt of [upperLip, lowerLip, leftCorner, rightCorner]) {
-          ctx.beginPath(); ctx.arc(pt.x, pt.y, 3, 0, Math.PI * 2); ctx.fill();
+        // Фильтр флипов (резкий невозможный скачок углов за < 150 мс)
+        const dtValid = now - lastValidFaceTs;
+        if (lastValidFaceTs > 0 && dtValid < 150) {
+          const dPitch = Math.abs(wrap180(pitch - lastValidPitch));
+          const dRoll = Math.abs(wrap180(roll - lastValidRoll));
+          const dYaw = Math.abs(wrap180(yaw - lastValidYaw));
+          if (dPitch > 65 || dRoll > 65 || dYaw > 70) {
+            flipRejected = 1;
+          }
         }
-        ctx.fillStyle = "#38bdf8";
-        ctx.beginPath(); ctx.arc(chin.x, chin.y, 4, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#a855f7";
-        ctx.beginPath(); ctx.arc(nose.x, nose.y, 4, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#ef4444";
-        ctx.beginPath(); ctx.arc(mouth.x, mouth.y, 5.5, 0, Math.PI * 2); ctx.fill();
 
-        if (poly) {
-          const mp = projectOnPolyline(mouth, poly);
-          const cp = projectOnPolyline(chin, poly);
-          const np = projectOnPolyline(nose, poly);
+        if (!flipRejected) {
+          faceFound = 1;
+          faceLostSinceTs = 0;
+          sweepIdx = 0;
+          lastValidFaceTs = now;
+          lastValidYaw = yaw;
+          lastValidPitch = pitch;
+          lastValidRoll = roll;
+          lastGoodRotDeg = activeRotDeg;
 
-          rawDepth = mp.depthPct;
-          unclampedDepth = mp.unclampedPct;
-          offAxisPct = mp.offAxisPct;
-          chinDepth = cp.depthPct;
-          noseDepth = np.depthPct;
+          // Плавная автоподстройка пре-поворота, чтобы в MediaPipe лицо приходило с seenRoll ≈ 0°
+          if (rotMode === "auto") {
+            const targetRot = wrap180(activeRotDeg - seenRoll);
+            const diff = wrap180(targetRot - activeRotDeg);
+            if (Math.abs(seenRoll) > 8) {
+              activeRotDeg = wrap180(activeRotDeg + Math.max(-5, Math.min(5, diff * 0.22)));
+            }
+          }
 
-          prevSmoothDepth = smoothDepth;
-          smoothDepth = emaAlpha * rawDepth + (1 - emaAlpha) * smoothDepth;
+          const lms = faceRes.faceLandmarks[0];
+          const mapPt = (idx) => unrotateLandmark(lms[idx], w, h, mirrored, rotInfo);
 
-          const inCorridor = offAxisPct <= corridorPct;
-          isValid = inCorridor && cachedHand.inZone === 0;
+          const upperLip = mapPt(13);
+          const lowerLip = mapPt(14);
+          const leftCorner = mapPt(61);
+          const rightCorner = mapPt(291);
+          const forehead = mapPt(10);
+          const chin = mapPt(152);
+          const nose = mapPt(1);
+          const mouth = { x: (upperLip.x + lowerLip.x) / 2, y: (upperLip.y + lowerLip.y) / 2 };
 
-          ctx.strokeStyle = isValid ? "#22c55e" : "#f59e0b";
-          ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(mouth.x, mouth.y); ctx.lineTo(mp.proj.x, mp.proj.y); ctx.stroke();
-          ctx.fillStyle = isValid ? "#22c55e" : "#f59e0b";
-          ctx.beginPath(); ctx.arc(mp.proj.x, mp.proj.y, 6, 0, Math.PI * 2); ctx.fill();
+          const faceH = Math.max(1, Math.hypot(forehead.x - chin.x, forehead.y - chin.y));
+          faceHNorm = faceH / h;
+          lastFaceHNorm = faceHNorm;
+          faceScale = faceHRef > 0 ? faceHNorm / faceHRef : 0;
+
+          const lipGap = Math.hypot(upperLip.x - lowerLip.x, upperLip.y - lowerLip.y);
+          const mouthW = Math.hypot(leftCorner.x - rightCorner.x, leftCorner.y - rightCorner.y);
+          openRatio = lipGap / faceH;
+          mouthWidthRatio = mouthW / faceH;
+
+          // Blendshapes
+          if (faceRes.faceBlendshapes && faceRes.faceBlendshapes[0]) {
+            for (const c of faceRes.faceBlendshapes[0].categories) {
+              if (c.categoryName === "jawOpen") jawOpen = c.score;
+              else if (c.categoryName === "mouthFunnel") mouthFunnel = c.score;
+              else if (c.categoryName === "mouthPucker") mouthPucker = c.score;
+              else if (c.categoryName === "mouthClose") mouthClose = c.score;
+            }
+          }
+
+          // Отрисовка контрольных точек лица
+          ctx.fillStyle = "#facc15";
+          for (const pt of [upperLip, lowerLip, leftCorner, rightCorner]) {
+            ctx.beginPath(); ctx.arc(pt.x, pt.y, 3, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.fillStyle = "#38bdf8";
+          ctx.beginPath(); ctx.arc(chin.x, chin.y, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#a855f7";
+          ctx.beginPath(); ctx.arc(nose.x, nose.y, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#ef4444";
+          ctx.beginPath(); ctx.arc(mouth.x, mouth.y, 5.5, 0, Math.PI * 2); ctx.fill();
+
+          if (poly) {
+            const mp = projectOnPolyline(mouth, poly);
+            const cp = projectOnPolyline(chin, poly);
+            const np = projectOnPolyline(nose, poly);
+
+            rawDepth = mp.depthPct;
+            unclampedDepth = mp.unclampedPct;
+            offAxisPct = mp.offAxisPct;
+            chinDepth = cp.depthPct;
+            noseDepth = np.depthPct;
+
+            prevSmoothDepth = smoothDepth;
+            smoothDepth = emaAlpha * rawDepth + (1 - emaAlpha) * smoothDepth;
+
+            // --- Античит v3 ---
+            if (rawDepth < 20) {
+              mouthOpenLatch = false;
+            } else if (openRatio >= 0.04 || jawOpen >= 0.08) {
+              mouthOpenLatch = true;
+            }
+
+            if (cachedHand.inZone === 1) cheatCodes.push("H");
+            if (unclampedDepth > maxOvershootPct) cheatCodes.push("U");
+            if (faceScale > 0 && faceScale > maxFaceScale) cheatCodes.push("S");
+            if (offAxisPct > corridorPct) cheatCodes.push("O");
+
+            // Проверка рта на рабочей глубине (без mouthPucker!)
+            if (rawDepth >= 25) {
+              const mouthOk = rawDepth < 75
+                ? (openRatio >= 0.035 || jawOpen >= 0.06)
+                : (openRatio >= 0.02 && mouthOpenLatch);
+              if (!mouthOk) cheatCodes.push("M");
+            }
+
+            isValid = cheatCodes.length === 0;
+
+            ctx.strokeStyle = isValid ? "#22c55e" : "#ef4444";
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(mouth.x, mouth.y); ctx.lineTo(mp.proj.x, mp.proj.y); ctx.stroke();
+            ctx.fillStyle = isValid ? "#22c55e" : "#ef4444";
+            ctx.beginPath(); ctx.arc(mp.proj.x, mp.proj.y, 6, 0, Math.PI * 2); ctx.fill();
+          }
         }
       }
 
-      const vel = ((smoothDepth - prevSmoothDepth) / dt) * 1000;
-      const zoneIdx = getZoneIndex(smoothDepth);
+      // Фикс бага v2: при потере лица не замораживаем EMA и обнуляем скорость
+      let vel = 0;
+      if (faceFound) {
+        vel = ((smoothDepth - prevSmoothDepth) / dt) * 1000;
+      } else {
+        if (faceLostSinceTs === 0) faceLostSinceTs = now;
+        if (now - faceLostSinceTs > 150) {
+          smoothDepth = smoothDepth * 0.85;
+          if (smoothDepth < 0.5) smoothDepth = 0;
+        }
+        prevSmoothDepth = smoothDepth;
+        vel = 0;
+        mouthOpenLatch = false;
+      }
+
+      const zoneIdx = faceFound ? getZoneIndex(smoothDepth) : 0;
       const depthMm = (smoothDepth / 100) * toyLengthMm;
 
       // Повторения и удержание (>= 90%) + звуковые сигналы зон
-      if (poly && isValid) {
+      if (poly && faceFound && isValid) {
         if (zoneIdx > lastZoneIdx && zoneIdx >= 2) {
           beep(440 + zoneIdx * 150, 0.045);
         }
@@ -1272,21 +1575,44 @@
         }
       }
 
-      // Индикация рамки и HUD
+      // Индикация рамки, античит-бейджа и HUD
       els.stage.classList.remove("state-ok", "state-warn", "state-bad");
-      if (!faceFound || cachedHand.inZone) els.stage.classList.add("state-bad");
-      else if (poly && !isValid) els.stage.classList.add("state-warn");
-      else if (poly && isValid) els.stage.classList.add("state-ok");
+      if (!faceFound || cheatCodes.includes("H") || cheatCodes.includes("S") || cheatCodes.includes("U") || cheatCodes.includes("M")) {
+        els.stage.classList.add("state-bad");
+      } else if (poly && !isValid) {
+        els.stage.classList.add("state-warn");
+      } else if (poly && isValid) {
+        els.stage.classList.add("state-ok");
+      }
+
+      if (poly && faceFound && cheatCodes.length > 0) {
+        const labels = { H: "РУКА", U: "ВЫЛЕТ>115%", S: "ПЕРСПЕКТИВА", M: "ЗАКРЫТ РОТ", O: "УХОД С ОСИ" };
+        els.cheatBadge.textContent = cheatCodes.map((c) => labels[c]).join(" · ");
+        els.cheatBadge.classList.add("show");
+      } else {
+        els.cheatBadge.classList.remove("show");
+      }
 
       els.mDepth.textContent = poly ? `${Math.round(smoothDepth)}%` : "--%";
       els.mMm.textContent = poly ? `${Math.round(depthMm)} мм` : "-- мм";
       els.mZone.textContent = poly ? `Z${zoneIdx + 1} · ${liveReps}` : "--";
       els.mHold.textContent = `Удерж: ${(holdMs / 1000).toFixed(1)}с`;
-      els.mYaw.textContent = faceFound ? `${Math.round(yaw)}°` : "--°";
-      els.mMouth.textContent = faceFound ? `J:${jawOpen.toFixed(2)} R:${Math.round(openRatio * 100)}` : "нет лица";
-      els.mHand.textContent = !handEnabled ? "Рука: выкл" : (cachedHand.inZone ? "РУКА В ЗОНЕ!" : (cachedHand.detected ? `Рука: ${Math.round(cachedHand.minDist)}%` : "Рука: нет"));
+      els.mAngles.textContent = faceFound
+        ? `${Math.round(roll)}° / ${activeRotDeg >= 0 ? "+" : ""}${Math.round(activeRotDeg)}°`
+        : `-- / ${activeRotDeg >= 0 ? "+" : ""}${Math.round(activeRotDeg)}°`;
+      els.mMouth.textContent = faceFound
+        ? `MR:${Math.round(openRatio * 100)} S:${faceScale > 0 ? faceScale.toFixed(2) : "--"}`
+        : (flipRejected ? "флип отсечён" : "нет лица");
+      els.mHand.textContent = !handEnabled
+        ? "Рука: выкл"
+        : (cachedHand.inZone ? "РУКА В ЗОНЕ!" : (cachedHand.detected ? `Рука: ${Math.round(cachedHand.minDist)}%` : "Рука: нет"));
 
-      history.push({ d: poly ? smoothDepth : 0, ok: isValid, face: faceFound, hand: cachedHand.inZone });
+      history.push({
+        d: poly ? smoothDepth : 0,
+        ok: faceFound && isValid,
+        face: faceFound,
+        cheat: cheatCodes.length > 0,
+      });
       if (history.length > MAX_HIST) history.shift();
       drawSpark();
 
@@ -1301,7 +1627,7 @@
       // Запись текущего теста
       if (recActive) {
         const elapsed = now - recStartTs;
-        if (poly && faceFound) {
+        if (poly && faceFound && isValid) {
           recZoneMs[zoneIdx] += dt;
           if (!recRepDown && smoothDepth >= 75) recRepDown = true;
           else if (recRepDown && smoothDepth <= 30) {
@@ -1315,6 +1641,10 @@
           dt: Math.round(dt),
           inf: inferMs,
           f: faceFound,
+          flp: flipRejected,
+          val: isValid ? 1 : 0,
+          ch: cheatCodes.join(","),
+          rot: Math.round(activeRotDeg),
           r: Number(rawDepth.toFixed(1)),
           e: Number(smoothDepth.toFixed(1)),
           u: Number(unclampedDepth.toFixed(1)),
@@ -1324,6 +1654,8 @@
           o: Number(offAxisPct.toFixed(1)),
           cd: Number(chinDepth.toFixed(1)),
           nd: Number(noseDepth.toFixed(1)),
+          fh: Number(faceHNorm.toFixed(4)),
+          fs: Number(faceScale.toFixed(2)),
           y: Number(yaw.toFixed(1)),
           p: Number(pitch.toFixed(1)),
           rl: Number(roll.toFixed(1)),
