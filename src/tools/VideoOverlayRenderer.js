@@ -1,16 +1,16 @@
 /**
- * VideoOverlayRenderer v2:
- * Overlays on top of local video:
- *  - Bottom: scrolling depth sinusoid with 4 color-coded depth zone lines (Головка / Ствол / Горло / По яйца)
- *  - Right side: schematic vertical anatomical gauge with 4 labeled zones + sliding glowing depth ring
- *  - Top-left: active zone badge & depth %
- * Also exports the combined video via Canvas + MediaRecorder (100% local).
+ * VideoOverlayRenderer v3 — Neon Floating Reference Style:
+ *  - No heavy dark bottom/side boxes!
+ *  - Crisp translucent horizontal zone lines floating directly over the video (Головка / Ствол / Горло / По яйца)
+ *  - Thick smooth glowing neon wave (mint-green for light/tip/lick zone, neon pink for main/deep strokes)
+ *  - Centered glowing white dot riding the wave right in the middle of the frame
+ *  - Minimal translucent schematic vertical depth meter on the right edge (4 zones + sliding ring)
  */
 const ZONES = [
-  { pct: 0, label: "Головка", color: "#38bdf8" },
-  { pct: 33, label: "Ствол", color: "#facc15" },
-  { pct: 66, label: "Горло", color: "#fb923c" },
-  { pct: 100, label: "По яйца", color: "#22c55e" },
+  { pct: 0, label: "Головка", color: "#2ee6a6" },
+  { pct: 33, label: "Ствол", color: "#ff66a3" },
+  { pct: 66, label: "Горло", color: "#ff2e7a" },
+  { pct: 100, label: "По яйца", color: "#e11d48" },
 ];
 
 function zoneForDepth(d) {
@@ -44,11 +44,12 @@ export class VideoOverlayRenderer {
     const w = this.canvas.width;
     const h = this.canvas.height;
 
-    // 1. Video frame
+    // 1. Base video frame
     ctx.drawImage(videoEl, 0, 0, w, h);
 
     // 2. Calibration 4-zone points (when marking axis)
     if (calPoints && calPoints.length > 0 && !track) {
+      const slotColors = ["#38bdf8", "#facc15", "#fb923c", "#22c55e"];
       const placed = calPoints.map((p, i) => (p ? { ...p, idx: i } : null)).filter(Boolean);
       if (placed.length > 0) {
         ctx.save();
@@ -64,8 +65,9 @@ export class VideoOverlayRenderer {
         }
         placed.forEach((p) => {
           const x = p.x * w, y = p.y * h;
-          const z = ZONES[Math.min(3, p.idx)] || ZONES[0];
-          ctx.fillStyle = z.color;
+          const col = slotColors[Math.min(3, p.idx)] || "#fff";
+          const lbl = ZONES[Math.min(3, p.idx)].label;
+          ctx.fillStyle = col;
           ctx.beginPath();
           ctx.arc(x, y, 7.5, 0, Math.PI * 2);
           ctx.fill();
@@ -74,9 +76,9 @@ export class VideoOverlayRenderer {
           ctx.stroke();
           ctx.font = "bold 12px system-ui, sans-serif";
           ctx.fillStyle = "#090b10";
-          ctx.fillText(z.label, x + 12, y + 5);
-          ctx.fillStyle = z.color;
-          ctx.fillText(z.label, x + 11, y + 4);
+          ctx.fillText(lbl, x + 12, y + 5);
+          ctx.fillStyle = col;
+          ctx.fillText(lbl, x + 11, y + 4);
         });
         ctx.restore();
       }
@@ -97,162 +99,161 @@ export class VideoOverlayRenderer {
     const curDepth = sampleAt(tLocal);
     const curZone = zoneForDepth(curDepth);
 
-    // 3. BOTTOM PANEL: Scrolling sinusoid with 4 zone lines
-    const bandH = Math.max(84, Math.round(h * 0.25));
-    const bandY = h - bandH;
-    const sideW = Math.max(88, Math.round(w * 0.17));
+    // 3. FLOATING NEON WAVE DIRECTLY OVER VIDEO (no heavy black box!)
+    // Spans vertical band from 36% to 84% of frame height, leaving right 13% for schematic gauge
+    const sideW = Math.max(72, Math.round(w * 0.14));
     const waveW = w - sideW;
+    const bandTop = Math.round(h * 0.38);
+    const bandBot = Math.round(h * 0.86);
+    const bandH = bandBot - bandTop;
+    const yOf = (d) => bandTop + (Math.max(0, Math.min(100, d)) / 100) * bandH;
 
-    ctx.fillStyle = "rgba(9, 11, 16, 0.78)";
-    ctx.fillRect(0, bandY, w, bandH);
-
-    const yOf = (d) => bandY + 12 + (Math.max(0, Math.min(100, d)) / 100) * (bandH - 22);
-
-    // 4 horizontal zone lines on sinusoid
-    ctx.font = "bold 9px system-ui, sans-serif";
+    // Subtle thin translucent horizontal guide lines (like reference!)
+    ctx.save();
+    ctx.font = "600 10px system-ui, sans-serif";
     for (const z of ZONES) {
       const y = yOf(z.pct);
-      ctx.strokeStyle = z.color + "55";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
       ctx.lineWidth = 1;
-      ctx.setLineDash(z.pct === 0 || z.pct === 100 ? [] : [4, 4]);
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(waveW, y);
       ctx.stroke();
-      ctx.fillStyle = z.color;
-      ctx.fillText(z.label, 5, Math.min(h - 4, y + 3));
+      ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.fillText(z.label, 8, y - 4);
     }
-    ctx.setLineDash([]);
 
-    // Scrolling rhythm wave (-2s past to +3.5s future)
-    const nowX = waveW * 0.34;
-    const pastSec = 2.0, futureSec = 3.5;
-    const pxPerSec = (waveW - nowX) / futureSec;
+    // Smooth glowing neon curve (-2.2s past to +2.8s future, playhead near center at 46%!)
+    const nowX = waveW * 0.46;
+    const pastSec = 2.2, futureSec = 2.8;
+    const pxPerSec = waveW / (pastSec + futureSec);
     const xOf = (s) => nowX + (s - tLocal) * pxPerSec;
 
-    ctx.lineWidth = 3;
-    ctx.lineCap = "round";
-    const steps = 85;
-    let prevPt = null;
+    const pts = [];
+    const steps = 90;
     for (let i = 0; i <= steps; i++) {
       const s = (tLocal - pastSec) + (i / steps) * (pastSec + futureSec);
-      if (s < 0 || s > track.durationSec) { prevPt = null; continue; }
+      if (s < 0 || s > track.durationSec) continue;
       const d = sampleAt(s);
-      const x = xOf(s), y = yOf(d);
-      if (prevPt) {
-        ctx.strokeStyle = zoneForDepth(d).color;
-        ctx.beginPath();
-        ctx.moveTo(prevPt.x, prevPt.y);
-        ctx.lineTo(x, y);
-        ctx.stroke();
-      }
-      prevPt = { x, y };
+      pts.push({ x: xOf(s), y: yOf(d), d });
     }
 
-    // Playhead & glowing dot
-    ctx.strokeStyle = "rgba(255,255,255,0.45)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(nowX, bandY + 4); ctx.lineTo(nowX, h - 4); ctx.stroke();
+    // Draw smooth glowing neon segments (mint-green for light/tip < 22%, neon pink for strokes >= 22%)
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      const midD = (a.d + b.d) / 2;
+      const col = midD < 22 ? "#2ee6a6" : "#ff2e7a";
+      ctx.strokeStyle = col;
+      ctx.shadowColor = col;
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
 
-    ctx.fillStyle = curZone.color;
-    ctx.beginPath(); ctx.arc(nowX, yOf(curDepth), 7.5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+    // Crisp inner core highlight on the neon curve
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 2;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      const midD = (a.d + b.d) / 2;
+      ctx.strokeStyle = midD < 22 ? "rgba(210, 255, 240, 0.85)" : "rgba(255, 210, 228, 0.85)";
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
 
-    // 4. RIGHT SIDE PANEL: Schematic vertical silhouette gauge + 4 zones + sliding ring
-    const panelX = w - sideW;
-    ctx.fillStyle = "rgba(9, 11, 16, 0.72)";
-    ctx.fillRect(panelX, 0, sideW, h);
-    ctx.strokeStyle = "rgba(255,255,255,0.12)";
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(panelX, 0); ctx.lineTo(panelX, h); ctx.stroke();
+    // Centered glowing white playhead dot riding the wave
+    const dotY = yOf(curDepth);
+    ctx.shadowColor = "#ffffff";
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(nowX, dotY, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = curDepth < 22 ? "#2ee6a6" : "#ff2e7a";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
 
-    const gTop = 26;
-    const gBot = h - 44;
-    const gH = Math.max(80, gBot - gTop);
-    const cx = panelX + sideW * 0.32;
-    const shaftW = Math.max(16, Math.min(24, sideW * 0.24));
-    const headR = shaftW * 0.62;
-    const baseR = shaftW * 0.56;
-
-    // Draw clean schematic silhouette (head + shaft + twin base circles)
+    // 4. RIGHT EDGE: Translucent schematic silhouette gauge (no heavy dark block!)
     ctx.save();
-    ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+    const cx = w - sideW * 0.56;
+    const gTop = Math.round(h * 0.16);
+    const gBot = Math.round(h * 0.84);
+    const gH = Math.max(80, gBot - gTop);
+    const shaftW = Math.max(14, Math.min(22, sideW * 0.28));
+    const headR = shaftW * 0.62;
+    const baseR = shaftW * 0.55;
+
+    ctx.fillStyle = "rgba(15, 18, 28, 0.45)";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.48)";
     ctx.lineWidth = 1.5;
 
-    // Shaft body
+    // Shaft
     ctx.beginPath();
     ctx.roundRect(cx - shaftW / 2, gTop + headR * 0.6, shaftW, gH - headR * 0.6 - baseR * 0.5, shaftW * 0.45);
     ctx.fill();
     ctx.stroke();
 
-    // Rounded tip (Головка)
+    // Tip (Головка)
     ctx.beginPath();
     ctx.arc(cx, gTop + headR, headR, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Twin base circles (По яйца)
+    // Base (По яйца)
     ctx.beginPath();
     ctx.arc(cx - baseR * 0.72, gBot - baseR * 0.3, baseR * 0.75, 0, Math.PI * 2);
     ctx.arc(cx + baseR * 0.72, gBot - baseR * 0.3, baseR * 0.75, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Filled depth progress from top (0%) down to curDepth%
+    // Glowing depth fill from top down to curDepth
     const depthY = gTop + (Math.max(0, Math.min(100, curDepth)) / 100) * (gH - baseR * 0.4);
-    ctx.fillStyle = curZone.color + "88";
+    const fillCol = curDepth < 22 ? "#2ee6a6" : "#ff2e7a";
+    ctx.fillStyle = fillCol + "aa";
     ctx.beginPath();
-    ctx.roundRect(cx - shaftW / 2 + 1, gTop + 2, shaftW - 2, Math.max(4, depthY - gTop), shaftW * 0.4);
+    ctx.roundRect(cx - shaftW / 2 + 1.5, gTop + 2, shaftW - 3, Math.max(4, depthY - gTop), shaftW * 0.4);
     ctx.fill();
 
-    // 4 zone tick marks & labels next to schematic
-    ctx.font = "bold 9px system-ui, sans-serif";
-    for (const z of ZONES) {
-      const zy = gTop + (z.pct / 100) * (gH - baseR * 0.4);
-      const isCur = curZone.label === z.label;
-      ctx.strokeStyle = z.color;
-      ctx.lineWidth = isCur ? 2.5 : 1;
-      ctx.beginPath();
-      ctx.moveTo(cx + shaftW * 0.65, zy);
-      ctx.lineTo(cx + shaftW * 0.95, zy);
-      ctx.stroke();
-      ctx.fillStyle = isCur ? z.color : "rgba(226, 232, 240, 0.7)";
-      ctx.fillText(z.label, cx + shaftW * 1.05, zy + 3);
-    }
-
-    // Sliding depth ring indicator across the shaft
+    // Sliding white indicator bar
     ctx.strokeStyle = "#ffffff";
+    ctx.shadowColor = fillCol;
+    ctx.shadowBlur = 8;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(cx - shaftW * 0.9, depthY);
-    ctx.lineTo(cx + shaftW * 0.9, depthY);
+    ctx.moveTo(cx - shaftW * 0.85, depthY);
+    ctx.lineTo(cx + shaftW * 0.85, depthY);
     ctx.stroke();
-    ctx.fillStyle = curZone.color;
-    ctx.beginPath();
-    ctx.arc(cx, depthY, 5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.shadowBlur = 0;
 
-    // Big % readout at bottom of side panel
-    ctx.fillStyle = curZone.color;
-    ctx.font = "900 18px system-ui, sans-serif";
+    // % badge under schematic
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 15px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(`${Math.round(curDepth)}%`, panelX + sideW / 2, h - 14);
+    ctx.fillText(`${Math.round(curDepth)}%`, cx, gBot + 22);
     ctx.restore();
 
-    // 5. Top-left pill
+    // 5. Minimal top-left active zone pill
     ctx.save();
-    ctx.fillStyle = "rgba(9, 11, 16, 0.82)";
+    ctx.fillStyle = "rgba(10, 12, 18, 0.58)";
     ctx.beginPath();
-    ctx.roundRect(10, 10, Math.min(waveW - 20, 210), 28, 14);
+    ctx.roundRect(10, 10, 170, 26, 13);
     ctx.fill();
     ctx.fillStyle = curZone.color;
-    ctx.font = "bold 13px system-ui, sans-serif";
-    ctx.fillText(`● ${curZone.label} · ${Math.round(curDepth)}%`, 20, 29);
+    ctx.font = "bold 12px system-ui, sans-serif";
+    ctx.fillText(`● ${curZone.label} · ${Math.round(curDepth)}%`, 20, 27);
     if (modeLabel) {
-      ctx.fillStyle = "rgba(255,255,255,0.65)";
+      ctx.fillStyle = "rgba(255,255,255,0.6)";
       ctx.font = "600 10px system-ui, sans-serif";
-      ctx.fillText(modeLabel, 10, bandY - 6);
+      ctx.fillText(modeLabel, 14, h - 10);
     }
     ctx.restore();
   }
