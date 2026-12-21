@@ -37,6 +37,7 @@ const els = {
   videoFileInput: $("videoFileInput"), funscriptFileInput: $("funscriptFileInput"),
   videoStudioCanvas: $("videoStudioCanvas"), extractStatus: $("extractStatus"),
   vidScrub: $("vidScrub"), vidTimeLbl: $("vidTimeLbl"), kfInterpSel: $("kfInterpSel"), kfList: $("kfList"),
+  btnPt0: $("btnPt0"), btnPt1: $("btnPt1"), btnPt2: $("btnPt2"), btnPt3: $("btnPt3"),
   btnSaveKf: $("btnSaveKf"), btnClearVidPts: $("btnClearVidPts"), btnExtractVid: $("btnExtractVid"), btnInvertTrack: $("btnInvertTrack"),
   btnPreviewOverlay: $("btnPreviewOverlay"), btnVidMute: $("btnVidMute"), btnExportOverlayVid: $("btnExportOverlayVid"), btnExportFunscript: $("btnExportFunscript"),
   btnLaunchPlay: $("btnLaunchPlay"),
@@ -60,8 +61,9 @@ const els = {
 let settings = loadSettings();
 let tracks = loadChallengeTracks();
 let activeVideoUrl = null;
-let vidKeyframes = []; // Array<{ t: number, pts: [{x,y}, {x,y}] }>
-let pendingPts = [];   // 0..1 point currently being placed at current video timestamp
+let vidKeyframes = []; // Array<{ t: number, pts: [{x,y}, ...] }>
+let pendingSlots = [null, null, null, null]; // [Головка, Ствол, Горло, По яйца]
+let activePtSlot = 0;
 let previewOverlayActive = false;
 let lastSessionSummary = null;
 let lastTargetDepth = 20;
@@ -385,6 +387,33 @@ function fmtSec(s) {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 }
 
+const PT_NAMES = ["Головка", "Ствол", "Горло", "По яйца"];
+const PT_ICONS = ["🔵", "🟡", "🟠", "🟢"];
+const ptBtns = [els.btnPt0, els.btnPt1, els.btnPt2, els.btnPt3];
+
+function countPlacedSlots() {
+  return pendingSlots.filter(Boolean).length;
+}
+
+function updatePtButtons() {
+  const n = countPlacedSlots();
+  ptBtns.forEach((btn, i) => {
+    const placed = !!pendingSlots[i];
+    btn.textContent = `${placed ? "✓" : PT_ICONS[i]} ${PT_NAMES[i]}`;
+    btn.classList.toggle("active", i === activePtSlot);
+  });
+  els.btnSaveKf.textContent = `✓ Кадр (${n}/4)`;
+  els.btnSaveKf.classList.toggle("active", n >= 2);
+}
+
+ptBtns.forEach((btn, i) => {
+  btn.addEventListener("click", () => {
+    activePtSlot = i;
+    updatePtButtons();
+    els.extractStatus.textContent = `Выбрана точка «${PT_NAMES[i]}» — тапни нужное место прямо на видео.`;
+  });
+});
+
 function redrawStudioFrame() {
   if (!activeVideoUrl || !els.challengeVideo.videoWidth) return;
   const curT = els.challengeVideo.currentTime || 0;
@@ -393,8 +422,8 @@ function redrawStudioFrame() {
     studioRenderer.drawFrame(els.challengeVideo, modes.video_challenge.track, [], modes.video_challenge.track?.name || "");
     return;
   }
-  const activePts = pendingPts.length > 0
-    ? pendingPts
+  const activePts = countPlacedSlots() > 0
+    ? pendingSlots
     : sampleKeyframeAxis(vidKeyframes, curT, els.kfInterpSel.value);
   studioRenderer.drawFrame(els.challengeVideo, null, activePts || []);
 }
@@ -434,25 +463,21 @@ function stopStudioPreview() {
   if (!engine.active && !els.challengeVideo.paused) els.challengeVideo.pause();
 }
 
-function updateSaveKfBtn() {
-  els.btnSaveKf.textContent = `✓ Кадр (${pendingPts.length}/5)`;
-  els.btnSaveKf.classList.toggle("active", pendingPts.length >= 2);
-}
-
 function commitPendingKeyframe() {
-  if (pendingPts.length < 2) {
-    showToast("Поставь минимум 2 точки (до 5 по длине)");
+  const dense = pendingSlots.filter(Boolean);
+  if (dense.length < 2) {
+    showToast("Поставь минимум 2 точки (лучше все 4: Головка → По яйца)");
     return;
   }
   const curT = Number((els.challengeVideo.currentTime || 0).toFixed(2));
   vidKeyframes = vidKeyframes.filter((kf) => Math.abs(kf.t - curT) > 0.5);
-  vidKeyframes.push({ t: curT, pts: [...pendingPts] });
-  const n = pendingPts.length;
-  pendingPts = [];
-  updateSaveKfBtn();
+  vidKeyframes.push({ t: curT, pts: dense });
+  pendingSlots = [null, null, null, null];
+  activePtSlot = 0;
+  updatePtButtons();
   renderKeyframeChips();
   redrawStudioFrame();
-  els.extractStatus.textContent = `Кадр на ${fmtSec(curT)} (${n} тчк) сохранён! Перемотай ролик, чтобы добавить ещё, или жми «⚡ Снять ритм».`;
+  els.extractStatus.textContent = `Кадр на ${fmtSec(curT)} (${dense.length} тчк) сохранён! Перемотай ролик, чтобы добавить ещё, или жми «⚡ Снять ритм».`;
 }
 
 els.btnSaveKf.addEventListener("click", commitPendingKeyframe);
@@ -476,17 +501,19 @@ els.videoFileInput.addEventListener("change", async () => {
   els.vidScrub.value = String(startT);
   await new Promise((res) => { els.challengeVideo.onseeked = () => res(); });
   vidKeyframes = [];
-  pendingPts = [];
-  updateSaveKfBtn();
+  pendingSlots = [null, null, null, null];
+  activePtSlot = 0;
+  updatePtButtons();
   renderKeyframeChips();
   redrawStudioFrame();
-  els.extractStatus.textContent = `Загружено «${file.name}» (${fmtSec(els.challengeVideo.duration)}). Ставь 2–5 точек по длине и жми «✓ Кадр» (или сразу «⚡ Снять ритм» в Авто).`;
+  els.extractStatus.textContent = `Загружено «${file.name}» (${fmtSec(els.challengeVideo.duration)}). Тапни на «Головка», затем Ствол → Горло → По яйца.`;
 });
 
 els.vidScrub.addEventListener("input", async () => {
   if (!activeVideoUrl) return;
-  pendingPts = [];
-  updateSaveKfBtn();
+  pendingSlots = [null, null, null, null];
+  activePtSlot = 0;
+  updatePtButtons();
   els.challengeVideo.currentTime = Number(els.vidScrub.value);
   await new Promise((r) => { els.challengeVideo.onseeked = () => r(); });
   redrawStudioFrame();
@@ -497,16 +524,19 @@ els.kfInterpSel.addEventListener("change", () => redrawStudioFrame());
 els.videoStudioCanvas.addEventListener("pointerdown", (e) => {
   if (!activeVideoUrl || previewOverlayActive) return;
   const r = els.videoStudioCanvas.getBoundingClientRect();
-  pendingPts.push({
+  pendingSlots[activePtSlot] = {
     x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)),
     y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)),
-  });
-  updateSaveKfBtn();
-  const curT = els.challengeVideo.currentTime || 0;
-  if (pendingPts.length >= 5) {
+  };
+  // Advance to next empty slot
+  const nextEmpty = pendingSlots.findIndex((p, idx) => !p && idx > activePtSlot);
+  const anyEmpty = nextEmpty !== -1 ? nextEmpty : pendingSlots.findIndex((p) => !p);
+  if (anyEmpty === -1) {
     commitPendingKeyframe();
   } else {
-    els.extractStatus.textContent = `Точек на ${fmtSec(curT)}: ${pendingPts.length}/5. Добавь ещё по длине или жми «✓ Кадр (${pendingPts.length}/5)».`;
+    activePtSlot = anyEmpty;
+    updatePtButtons();
+    els.extractStatus.textContent = `Точка поставлена! Теперь тапни на «${PT_NAMES[activePtSlot]}».`;
     redrawStudioFrame();
   }
 });
@@ -514,8 +544,9 @@ els.videoStudioCanvas.addEventListener("pointerdown", (e) => {
 els.btnClearVidPts.addEventListener("click", () => {
   stopStudioPreview();
   vidKeyframes = [];
-  pendingPts = [];
-  updateSaveKfBtn();
+  pendingSlots = [null, null, null, null];
+  activePtSlot = 0;
+  updatePtButtons();
   renderKeyframeChips();
   redrawStudioFrame();
 });
@@ -525,7 +556,7 @@ els.btnExtractVid.addEventListener("click", async () => {
     showToast("Сначала загрузи видео");
     return;
   }
-  if (pendingPts.length >= 2) commitPendingKeyframe();
+  if (countPlacedSlots() >= 2) commitPendingKeyframe();
   stopStudioPreview();
   els.btnExtractVid.disabled = true;
   try {
@@ -693,6 +724,7 @@ function tick(nowMs) {
 }
 
 applySettings();
+updatePtButtons();
 renderRecords();
 renderTrackList();
 requestAnimationFrame(tick);
