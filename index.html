@@ -131,13 +131,27 @@
           <canvas id="videoStudioCanvas"></canvas>
         </div>
 
+        <!-- Timeline scrubber + Keyframe chips -->
+        <div class="field" style="gap:6px;">
+          <div class="row" style="justify-content:space-between;">
+            <span>Перемотка: <b id="vidTimeLbl">0:00 / 0:00</b></span>
+            <select id="kfInterpSel" style="max-width:52%; padding:4px 6px; font-size:11px;">
+              <option value="smooth" selected>Ось: плавно между точками</option>
+              <option value="step">Ось: резко (склейки)</option>
+            </select>
+          </div>
+          <input type="range" id="vidScrub" min="0" max="100" step="0.1" value="0" />
+          <div id="kfList" class="status-strip"></div>
+        </div>
+
         <div id="extractStatus" style="font-size:11px; color:var(--muted); text-align:center;">
-          Загрузи видео, нажми на кончик (0%) и основание (100%), затем «Снять ритм».
+          Загрузи видео и жми «⚡ Снять ритм» (Авто без точек) — либо перемотай видео и поставь по 2 точки в разных моментах.
         </div>
 
         <div class="row">
           <button class="btn" id="btnClearVidPts" style="font-size:11px; padding:9px 6px;">Сброс точек</button>
           <button class="btn pink" id="btnExtractVid" style="font-size:12px; padding:9px 6px;">⚡ Снять ритм</button>
+          <button class="btn" id="btnInvertTrack" style="font-size:11px; padding:9px 6px;">↕ Перевернуть</button>
         </div>
 
         <div class="section-lbl" style="margin-top:2px;">Шаг 2 · Наложение ритма на видео</div>
