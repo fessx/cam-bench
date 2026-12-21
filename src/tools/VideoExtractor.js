@@ -24,8 +24,9 @@ export class VideoExtractor {
    * @param {object} opts
    */
   async extract(videoEl, keyframes = [], {
-    sampleRateHz = 8,
-    maxDurationSec = 180,
+    sampleRateHz = 6,
+    startSec = 0,
+    maxDurationSec = 60,
     interpMode = "smooth", // "smooth" | "step"
     name = "Видео-челлендж",
     onProgress = () => {},
@@ -38,7 +39,10 @@ export class VideoExtractor {
     const h = videoEl.videoHeight;
     if (!w || !h) throw new Error("Видео не готово");
 
-    const durationSec = Math.min(videoEl.duration || 30, maxDurationSec);
+    const vidDur = videoEl.duration || 30;
+    const clipStart = Math.max(0, Math.min(vidDur - 1, startSec || 0));
+    const remaining = Math.max(1, vidDur - clipStart);
+    const durationSec = maxDurationSec > 0 ? Math.min(remaining, maxDurationSec) : remaining;
     const totalSteps = Math.max(2, Math.floor(durationSec * sampleRateHz));
 
     const off = document.createElement("canvas");
@@ -64,7 +68,7 @@ export class VideoExtractor {
     videoEl.pause();
     for (let i = 0; i < totalSteps; i++) {
       if (this.aborted) throw new Error("Анализ отменён");
-      const targetTime = i / sampleRateHz;
+      const targetTime = clipStart + i / sampleRateHz;
       await seekTo(videoEl, targetTime);
       octx.drawImage(videoEl, 0, 0, off.width, off.height);
 
@@ -126,6 +130,7 @@ export class VideoExtractor {
     return {
       id: `vid_${Date.now()}`,
       name,
+      startSec: Number(clipStart.toFixed(1)),
       durationSec: Number(durationSec.toFixed(1)),
       sampleRateHz,
       depths: smoothed,
@@ -185,8 +190,8 @@ export function sampleKeyframeAxis(sortedKfs, tSec, interpMode = "smooth") {
 
   const span = Math.max(0.001, b.t - a.t);
   const u = (tSec - a.t) / span;
-  const ra = resamplePolyline(a.pts, 5);
-  const rb = resamplePolyline(b.pts, 5);
+  const ra = resamplePolyline(a.pts, 4);
+  const rb = resamplePolyline(b.pts, 4);
   return ra.map((pa, i) => ({
     x: pa.x + u * (rb[i].x - pa.x),
     y: pa.y + u * (rb[i].y - pa.y),
