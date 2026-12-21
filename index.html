@@ -7,129 +7,197 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="./styles/app.css" />
-  <title>Deepthroat Trainer PWA</title>
+  <title>DT Trainer</title>
 </head>
 <body>
   <div class="toast" id="toast"></div>
+  <!-- Hidden media elements used by providers / video studio -->
+  <video id="camVideo" playsinline autoplay muted style="display:none"></video>
+  <video id="challengeVideo" playsinline muted style="display:none"></video>
 
   <div class="app">
-    <div class="hud">
-      <div class="card">
-        <div class="lbl">Глубина</div>
-        <div class="val" id="mDepth">0%</div>
-        <div class="sub" id="mMm">0 мм</div>
-      </div>
-      <div class="card">
-        <div class="lbl">Точность</div>
-        <div class="val" id="mAcc">100%</div>
-        <div class="sub" id="mReps">Повт: 0</div>
-      </div>
-      <div class="card">
-        <div class="lbl">Комбо</div>
-        <div class="val" id="mCombo">×0</div>
-        <div class="sub" id="mHold">Удерж: 0.0с</div>
-      </div>
-      <div class="card">
-        <div class="lbl">Нагрузка</div>
-        <div class="val" id="mForce">--</div>
-        <div class="sub" id="mSource">MOCK</div>
-      </div>
-    </div>
-
-    <div class="stage" id="stage">
-      <canvas id="waveCanvas"></canvas>
-
-      <div class="cue-overlay">
-        <div class="cue-main" id="cueMain">Ритм-волна</div>
-        <div class="cue-sub" id="cueSub">Нажмите «▶ Старт» для начала сессии</div>
+    <!-- ==================== 1. HOME SCREEN (MODE CARDS) ==================== -->
+    <section class="screen active" id="scrHome">
+      <div class="topbar">
+        <div class="brand">DT <span>Trainer</span></div>
+        <div class="chip accent" id="chipSource">Источник: Эмулятор</div>
       </div>
 
-      <div class="pip-wrap" id="pipWrap">
-        <video id="camVideo" playsinline autoplay muted style="display:none"></video>
-        <canvas id="camPreview" style="display:none"></canvas>
-        <video id="challengeVideo" playsinline muted style="display:none"></video>
+      <div class="status-strip">
+        <span class="chip" id="chipBase">База BLE: нет</span>
+        <span class="chip" id="chipCam">Камера: выкл</span>
+        <span class="chip" id="chipLock">LockBox: нет</span>
       </div>
 
-      <div class="lives-bar" id="livesBar"></div>
-      <div class="status-pills">
-        <span class="pill" id="pillBase">База: нет</span>
-        <span class="pill" id="pillCam">Камера: выкл</span>
-        <span class="pill" id="pillLock">LockBox: нет</span>
-      </div>
-    </div>
+      <div class="mode-grid">
+        <button class="mode-card c-wave" data-mode="rhythm_wave">
+          <div class="mode-icon">🌊</div>
+          <div class="mode-title">Ритм-волна</div>
+          <div class="mode-desc">Следуй за бегущей волной глубины под метроном с разгоном темпа.</div>
+          <span class="mode-tag" id="tagWaveBpm">36 BPM</span>
+        </button>
 
-    <!-- Mock depth simulator bar (active in Mock mode) -->
-    <div class="mock-bar show" id="mockBar">
-      <span style="font-size:11px; color:var(--muted); font-weight:700;">SIM</span>
-      <input type="range" id="mockRange" min="0" max="100" value="15" />
-      <button id="btnMockAuto">Авто-бот</button>
-      <button id="btnMockCheat" class="danger">Чит</button>
-    </div>
+        <button class="mode-card c-hold" data-mode="deep_hold">
+          <div class="mode-icon">⏱</div>
+          <div class="mode-title">Задержка у базы</div>
+          <div class="mode-desc">Прогрессивные удержания у основания (3→12с) с паузами на вдох.</div>
+          <span class="mode-tag">5 раундов</span>
+        </button>
 
-    <div class="row">
-      <select id="modeSel" aria-label="Игровой режим" style="flex:1.5">
-        <option value="rhythm_wave" selected>Ритм-волна</option>
-        <option value="deep_hold">Задержка у основания</option>
-        <option value="phase_alt">Чередование фаз</option>
-        <option value="video_challenge">Видео-челлендж</option>
-      </select>
-      <select id="sourceSel" aria-label="Источник данных" style="flex:1.1">
-        <option value="mock" selected>Эмулятор (Mock)</option>
-        <option value="hybrid">Гибрид (База+Кам)</option>
-        <option value="ble">Только База BLE</option>
-        <option value="camera">Камера (Лайт)</option>
-      </select>
-    </div>
+        <button class="mode-card c-alt" data-mode="phase_alt">
+          <div class="mode-icon">🔁</div>
+          <div class="mode-title">Чередование фаз</div>
+          <div class="mode-desc">3× до середины → 1× глубокий заглот до основания + удержание.</div>
+          <span class="mode-tag">6 циклов</span>
+        </button>
 
-    <div class="row">
-      <button id="btnPlay" class="primary" style="flex:1.4">▶ Старт</button>
-      <button id="btnVideoLab">Видео-трек</button>
-      <button id="btnAudit">Аудит (0)</button>
-      <button id="btnSettings">Настр.</button>
-    </div>
-  </div>
-
-  <!-- Settings & Devices Drawer -->
-  <div class="drawer" id="drawerSettings">
-    <div class="sheet">
-      <div class="sheet-head">
-        <span>Настройки, устройства и штрафы</span>
-        <button id="btnCloseSettings">Закрыть</button>
+        <button class="mode-card c-vid" data-mode="video_challenge">
+          <div class="mode-icon">🎬</div>
+          <div class="mode-title">Видео-челлендж (копия ритма + наложение на видео)</div>
+          <div class="mode-desc">Загрузи видео → поставь 2 точки → сними ритм → посмотри/скачай видео с наложенной волной или повтори в игре.</div>
+          <span class="mode-tag">Локально · .mp4 / .funscript</span>
+        </button>
       </div>
 
-      <div id="recordsBox" style="font-size:11px; color:var(--cyan); background:var(--panel2); padding:8px; border-radius:8px; border:1px solid var(--border);"></div>
-
-      <div class="section-title">Устройства (BLE / Камера)</div>
-      <div class="row">
-        <button id="btnConnectBase" class="primary">Подкл. Базу (BLE)</button>
-        <button id="btnTareBase" disabled>Сброс нуля (Tare)</button>
+      <div class="panel" style="font-size:12px; color:var(--muted);">
+        <div class="section-lbl">Твои рекорды</div>
+        <div id="homeRecords">Пока нет завершённых сессий — выбери карточку выше и нажми «Начать».</div>
       </div>
-      <div class="row">
-        <button id="btnConnectCam">Камера (Античит)</button>
-        <button id="btnCaptureFaceRef">Эталон лица</button>
-        <button id="btnConnectLock">Lock Box (BLE)</button>
+    </section>
+
+    <!-- ==================== 2. MODE SETUP SCREEN ==================== -->
+    <section class="screen" id="scrSetup">
+      <div class="topbar">
+        <button class="back-btn" id="btnSetupBack">← Назад</button>
+        <div class="brand" id="setupTitle" style="font-size:16px;">Режим</div>
+        <div style="width:68px;"></div>
       </div>
 
-      <div class="section-title">Параметры тренировки</div>
-      <div class="grid2">
-        <div class="field">
-          <span>Темп Ритм-волны: <b id="bpmVal">36 BPM</b></span>
-          <input type="range" id="bpmRange" min="15" max="90" value="36" />
+      <div class="panel" id="setupDescBox" style="font-size:13px; color:var(--muted); line-height:1.4;"></div>
+
+      <!-- Standard mode params -->
+      <div class="panel" id="setupStandardParams">
+        <div class="section-lbl">Настройки сессии</div>
+        <div class="grid2">
+          <div class="field" id="fieldBpm">
+            <span>Стартовый темп: <b id="bpmVal">36 BPM</b></span>
+            <input type="range" id="bpmRange" min="15" max="90" value="36" />
+          </div>
+          <div class="field">
+            <span>Сложность (коридор)</span>
+            <select id="diffSel">
+              <option value="easy">Лёгкая (±24%)</option>
+              <option value="normal" selected>Норма (±18%)</option>
+              <option value="hard">Жёсткая (±12%)</option>
+            </select>
+          </div>
+          <div class="field">
+            <span>Жизни до штрафа</span>
+            <select id="livesSel">
+              <option value="1">1 (мгновенно)</option>
+              <option value="3" selected>3 ошибки</option>
+              <option value="5">5 ошибок</option>
+            </select>
+          </div>
+          <div class="field">
+            <span>Звук и голос</span>
+            <div class="row">
+              <button class="btn active" id="btnSound" style="padding:7px; font-size:11px;">Звук</button>
+              <button class="btn active" id="btnTts" style="padding:7px; font-size:11px;">Голос</button>
+            </div>
+          </div>
         </div>
-        <div class="field">
-          <span>Сложность (коридор)</span>
-          <select id="diffSel">
-            <option value="easy">Лёгкая (±24%)</option>
-            <option value="normal" selected>Норма (±18%)</option>
-            <option value="hard">Жёсткая (±12%)</option>
-          </select>
+      </div>
+
+      <!-- Video Challenge Studio (only shown for video_challenge mode) -->
+      <div class="panel" id="setupVideoStudio" style="display:none;">
+        <div class="row" style="justify-content:space-between;">
+          <span class="step-badge">ШАГ 1 · ВИДЕО ИЛИ .FUNSCRIPT</span>
+          <select id="trackSel" style="max-width:52%; padding:5px 8px; font-size:11px;"></select>
         </div>
+
+        <div class="grid2">
+          <div class="field">
+            <span>Выбрать видео (.mp4/.mov)</span>
+            <input type="file" id="videoFileInput" accept="video/*" />
+          </div>
+          <div class="field">
+            <span>Или импорт .funscript</span>
+            <input type="file" id="funscriptFileInput" accept=".funscript,.json,application/json" />
+          </div>
+        </div>
+
+        <div class="vid-box">
+          <canvas id="videoStudioCanvas"></canvas>
+        </div>
+
+        <div id="extractStatus" style="font-size:11px; color:var(--muted); text-align:center;">
+          Загрузи видео, нажми на кончик (0%) и основание (100%), затем «Снять ритм».
+        </div>
+
+        <div class="row">
+          <button class="btn" id="btnClearVidPts" style="font-size:11px; padding:9px 6px;">Сброс точек</button>
+          <button class="btn pink" id="btnExtractVid" style="font-size:12px; padding:9px 6px;">⚡ Снять ритм</button>
+        </div>
+
+        <div class="section-lbl" style="margin-top:2px;">Шаг 2 · Наложение ритма на видео</div>
+        <div class="row">
+          <button class="btn" id="btnPreviewOverlay" style="font-size:12px; padding:9px 6px;">▶ Превью с волной</button>
+          <button class="btn primary" id="btnExportOverlayVid" style="font-size:12px; padding:9px 6px;">⬇ Скачать видео</button>
+          <button class="btn" id="btnExportFunscript" style="font-size:11px; padding:9px 6px;">.funscript</button>
+        </div>
+      </div>
+
+      <button class="btn play-big" id="btnLaunchPlay">▶ НАЧАТЬ ТРЕНИРОВКУ</button>
+    </section>
+
+    <!-- ==================== 3. FULLSCREEN PLAY SCREEN ==================== -->
+    <section class="screen no-scroll" id="scrPlay">
+      <div class="play-hud">
+        <div class="stat-mini"><div class="l">Глубина</div><div class="v" id="mDepth">0%</div></div>
+        <div class="stat-mini"><div class="l">Точность</div><div class="v" id="mAcc">100%</div></div>
+        <div class="stat-mini"><div class="l">Повт / Комбо</div><div class="v" id="mReps">0 · ×0</div></div>
+        <div class="stat-mini"><div class="l">Удержание</div><div class="v" id="mHold">0.0с</div></div>
+      </div>
+
+      <div class="play-stage" id="playStage">
+        <canvas id="waveCanvas"></canvas>
+        <canvas id="playVideoCanvas"></canvas>
+
+        <div class="cue-overlay">
+          <div class="cue-main" id="cueMain">ГОТОВ</div>
+          <div class="cue-sub" id="cueSub"></div>
+        </div>
+
+        <div class="lives-pill" id="livesBar"></div>
+      </div>
+
+      <!-- Mock controls shown only in Mock mode -->
+      <div class="mock-bar show" id="mockBar">
+        <span style="font-size:11px; color:var(--muted); font-weight:800;">SIM</span>
+        <input type="range" id="mockRange" min="0" max="100" value="15" />
+        <button class="btn" id="btnMockAuto">Авто-бот</button>
+        <button class="btn" id="btnMockCheat" style="border-color:var(--bad); color:var(--bad);">Чит</button>
+      </div>
+
+      <button class="btn stop-big" id="btnStopPlay">■ СТОП</button>
+    </section>
+
+    <!-- ==================== 4. DEVICES & INTEGRATIONS TAB ==================== -->
+    <section class="screen" id="scrDevices">
+      <div class="topbar">
+        <div class="brand">Устройства <span>и связь</span></div>
+      </div>
+
+      <div class="panel">
+        <div class="section-lbl">Источник глубины</div>
         <div class="field">
-          <span>Жизни до штрафа</span>
-          <select id="livesSel">
-            <option value="1">1 (мгновенно)</option>
-            <option value="3" selected>3 ошибки</option>
-            <option value="5">5 ошибок</option>
+          <span>Режим датчиков</span>
+          <select id="sourceSel">
+            <option value="mock" selected>Эмулятор (Mock — для теста без железа)</option>
+            <option value="hybrid">Гибрид (Сенсорная база BLE + Камера античит)</option>
+            <option value="ble">Только Сенсорная база (BLE)</option>
+            <option value="camera">Только Камера (Лайт)</option>
           </select>
         </div>
         <div class="field">
@@ -138,90 +206,73 @@
         </div>
       </div>
 
-      <div class="row">
-        <button id="btnSound" class="active">Звук: Вкл</button>
-        <button id="btnTts" class="active">Голос (TTS): Вкл</button>
+      <div class="panel">
+        <div class="section-lbl">Подключение железа (Bluefy / WebBLE)</div>
+        <div class="row">
+          <button class="btn primary" id="btnConnectBase">Сенсорная база</button>
+          <button class="btn" id="btnTareBase" disabled>Сброс нуля</button>
+        </div>
+        <div class="row">
+          <button class="btn" id="btnConnectCam">Камера (Античит)</button>
+          <button class="btn" id="btnCaptureFaceRef">Эталон лица</button>
+        </div>
+        <button class="btn" id="btnConnectLock">Подключить Lock Box (BLE)</button>
       </div>
 
-      <div class="section-title">Chaster API и пост-аудит</div>
-      <div class="grid2">
-        <div class="field">
-          <span>Chaster Bearer Token</span>
-          <input type="password" id="chasterToken" placeholder="Опционально" />
+      <div class="panel">
+        <div class="section-lbl">Chaster API и пост-аудит кадров</div>
+        <div class="grid2">
+          <div class="field">
+            <span>Chaster Token</span>
+            <input type="password" id="chasterToken" placeholder="Bearer token" />
+          </div>
+          <div class="field">
+            <span>Lock ID</span>
+            <input type="text" id="chasterLockId" placeholder="ID замка" />
+          </div>
+          <div class="field">
+            <span>Штраф времени (сек)</span>
+            <input type="number" id="chasterPenSec" min="60" max="86400" step="60" value="300" />
+          </div>
+          <div class="field">
+            <span>Локальный сервер аудита</span>
+            <input type="text" id="auditEndpoint" placeholder="http://192.168.x.x:8000/audit" />
+          </div>
         </div>
-        <div class="field">
-          <span>Chaster Lock ID</span>
-          <input type="text" id="chasterLockId" placeholder="ID замка" />
-        </div>
-        <div class="field">
-          <span>Штраф времени (сек)</span>
-          <input type="number" id="chasterPenSec" min="60" max="86400" step="60" value="300" />
-        </div>
-        <div class="field">
-          <span>Локальный сервер аудита (URL)</span>
-          <input type="text" id="auditEndpoint" placeholder="http://192.168.x.x:8000/audit" />
-        </div>
-      </div>
-
-      <div style="font-size:11px; color:var(--muted); text-align:center; padding-top:4px;">
-        Старый бенчмарк камеры: <a href="./bench_v3.html" style="color:var(--cyan);">bench_v3.html</a>
-      </div>
-    </div>
-  </div>
-
-  <!-- Video Challenge Extractor & Funscript Drawer -->
-  <div class="drawer" id="drawerVideo">
-    <div class="sheet">
-      <div class="sheet-head">
-        <span>Видео-челлендж и .funscript</span>
-        <button id="btnCloseVideo">Закрыть</button>
-      </div>
-
-      <div class="field">
-        <span>Активный челлендж-трек</span>
-        <select id="trackSel"></select>
-      </div>
-
-      <div class="grid2">
-        <div class="field">
-          <span>1. Загрузить видео (локально)</span>
-          <input type="file" id="videoFileInput" accept="video/*" />
-        </div>
-        <div class="field">
-          <span>Или импорт .funscript / JSON</span>
-          <input type="file" id="funscriptFileInput" accept=".funscript,.json,application/json" />
+        <div style="font-size:11px; color:var(--muted); text-align:center;">
+          Архивный бенчмарк камеры: <a href="./bench_v3.html" style="color:var(--cyan);">bench_v3.html</a>
         </div>
       </div>
+    </section>
 
-      <div class="cal-canvas-wrap">
-        <canvas id="videoCalCanvas"></canvas>
-      </div>
-      <div id="extractStatus" style="font-size:11px; color:var(--muted); text-align:center;">
-        Выберите видеофайл (никуда не загружается), тапните 2–4 точки оси и нажмите «Извлечь паттерн».
+    <!-- ==================== 5. RECORDS & AUDIT TAB ==================== -->
+    <section class="screen" id="scrAudit">
+      <div class="topbar">
+        <div class="brand">Рекорды <span>и аудит</span></div>
       </div>
 
-      <div class="row">
-        <button id="btnClearVidPts">Сброс точек</button>
-        <button id="btnExtractVid" class="primary">Извлечь паттерн</button>
-        <button id="btnExportFunscript">Экспорт .funscript</button>
+      <div class="panel">
+        <div class="section-lbl">Статистика</div>
+        <div id="recordsBox" style="font-size:13px; color:var(--text); line-height:1.5;"></div>
       </div>
-    </div>
-  </div>
 
-  <!-- Random Frame Audit Drawer -->
-  <div class="drawer" id="drawerAudit">
-    <div class="sheet">
-      <div class="sheet-head">
-        <span>Пост-аудит случайных кадров</span>
-        <button id="btnCloseAudit">Закрыть</button>
+      <div class="panel">
+        <div class="section-lbl">Случайные кадры античита (локально)</div>
+        <div id="auditSummary" style="font-size:12px; color:var(--muted);"></div>
+        <div class="audit-grid" id="auditGrid"></div>
+        <div class="row">
+          <button class="btn primary" id="btnRunRemoteAudit">Сверить моделью на ПК</button>
+          <button class="btn" id="btnExportAudit">Экспорт JSON</button>
+        </div>
       </div>
-      <div id="auditSummary" style="font-size:12px; color:var(--muted);"></div>
-      <div class="audit-grid" id="auditGrid"></div>
-      <div class="row">
-        <button id="btnRunRemoteAudit" class="primary">Проверить на локальном сервере</button>
-        <button id="btnExportAudit">Экспорт JSON</button>
-      </div>
-    </div>
+    </section>
+
+    <!-- Bottom Tab Bar -->
+    <nav class="tabbar" id="tabbar">
+      <button class="tab-btn active" data-tab="scrHome"><span class="ico">🎮</span>Игры</button>
+      <button class="tab-btn" data-tab="scrDevices"><span class="ico">📡</span>Устройства</button>
+      <button class="tab-btn" data-tab="scrAudit"><span class="ico">🏆</span>Рекорды</button>
+    </nav>
   </div>
 
   <script type="module" src="./src/main.js"></script>
