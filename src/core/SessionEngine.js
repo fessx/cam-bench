@@ -70,6 +70,9 @@ export class SessionEngine {
 
     this.elapsedSec = (nowMs - this.startTs) / 1000;
     const dt = frame.dt;
+    if (this.mode.onFrame) {
+      this.mode.onFrame(frame, dt, antiCheatResult.isValid);
+    }
     const target = this.mode.getTarget(this.elapsedSec);
 
     // Check mode completion
