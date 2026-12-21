@@ -136,9 +136,35 @@ export class VideoExtractor {
 }
 
 /**
- * Sample axis points (0% -> 100%) at timestamp `tSec` from sorted keyframes.
- * In "smooth" mode, linearly interpolates start & end points between surrounding keyframes.
- * In "step" mode, holds the latest keyframe at or before `tSec`.
+ * Resample any 2..5 point polyline into exactly `k` evenly spaced points by arc length.
+ */
+function resamplePolyline(pts, k = 5) {
+  if (!pts || pts.length < 2) return pts || [];
+  const cum = [0];
+  let total = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    total += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+    cum.push(total);
+  }
+  if (total < 1e-5) return Array.from({ length: k }, () => ({ ...pts[0] }));
+  const out = [];
+  for (let j = 0; j < k; j++) {
+    const target = (j / (k - 1)) * total;
+    let seg = 0;
+    while (seg < pts.length - 2 && cum[seg + 1] < target) seg++;
+    const segLen = Math.max(1e-5, cum[seg + 1] - cum[seg]);
+    const u = Math.max(0, Math.min(1, (target - cum[seg]) / segLen));
+    out.push({
+      x: pts[seg].x + u * (pts[seg + 1].x - pts[seg].x),
+      y: pts[seg].y + u * (pts[seg + 1].y - pts[seg].y),
+    });
+  }
+  return out;
+}
+
+/**
+ * Sample curved 2..5 point axis at timestamp `tSec` from sorted keyframes.
+ * In "smooth" mode, resamples both surrounding polylines to 5 points and morphs smoothly!
  */
 export function sampleKeyframeAxis(sortedKfs, tSec, interpMode = "smooth") {
   if (!sortedKfs || sortedKfs.length === 0) return null;
@@ -159,13 +185,12 @@ export function sampleKeyframeAxis(sortedKfs, tSec, interpMode = "smooth") {
 
   const span = Math.max(0.001, b.t - a.t);
   const u = (tSec - a.t) / span;
-  // Interpolate tip (first point) and base (last point) cleanly even if point counts differ
-  const a0 = a.pts[0], a1 = a.pts[a.pts.length - 1];
-  const b0 = b.pts[0], b1 = b.pts[b.pts.length - 1];
-  return [
-    { x: a0.x + u * (b0.x - a0.x), y: a0.y + u * (b0.y - a0.y) },
-    { x: a1.x + u * (b1.x - a1.x), y: a1.y + u * (b1.y - a1.y) },
-  ];
+  const ra = resamplePolyline(a.pts, 5);
+  const rb = resamplePolyline(b.pts, 5);
+  return ra.map((pa, i) => ({
+    x: pa.x + u * (rb[i].x - pa.x),
+    y: pa.y + u * (rb[i].y - pa.y),
+  }));
 }
 
 /**
