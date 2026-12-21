@@ -51,6 +51,13 @@
           <span class="mode-tag">6 циклов</span>
         </button>
 
+        <button class="mode-card c-hold" data-mode="calibration_tester" style="border-color:rgba(245,158,11,0.55);">
+          <div class="mode-icon">🛠</div>
+          <div class="mode-title">Тестер / Калибровка</div>
+          <div class="mode-desc">Ты — тестер: пройди 7 разных заданий по отладке глубины, темпа и удержаний.</div>
+          <span class="mode-tag" style="color:var(--warn);">7 тестов</span>
+        </button>
+
         <button class="mode-card c-vid" data-mode="video_challenge">
           <div class="mode-icon">🎬</div>
           <div class="mode-title">Видео-челлендж (копия ритма + наложение на видео)</div>
@@ -145,19 +152,23 @@
         </div>
 
         <div id="extractStatus" style="font-size:11px; color:var(--muted); text-align:center;">
-          Загрузи видео и жми «⚡ Снять ритм» (Авто без точек) — либо перемотай видео и поставь по 2 точки в разных моментах.
+          Загрузи видео и жми «⚡ Снять ритм» (Авто) — или ставь 2–5 точек по длине на разных моментах и жми «✓ Кадр».
         </div>
 
         <div class="row">
-          <button class="btn" id="btnClearVidPts" style="font-size:11px; padding:9px 6px;">Сброс точек</button>
+          <button class="btn" id="btnSaveKf" style="font-size:11px; padding:9px 6px;">✓ Кадр (0/5)</button>
+          <button class="btn" id="btnClearVidPts" style="font-size:11px; padding:9px 6px;">Сброс</button>
           <button class="btn pink" id="btnExtractVid" style="font-size:12px; padding:9px 6px;">⚡ Снять ритм</button>
-          <button class="btn" id="btnInvertTrack" style="font-size:11px; padding:9px 6px;">↕ Перевернуть</button>
         </div>
 
-        <div class="section-lbl" style="margin-top:2px;">Шаг 2 · Наложение ритма на видео</div>
+        <div class="section-lbl" style="margin-top:2px;">Шаг 2 · Онлайн-просмотр всего ролика с волной и выгрузка</div>
         <div class="row">
-          <button class="btn" id="btnPreviewOverlay" style="font-size:12px; padding:9px 6px;">▶ Превью с волной</button>
-          <button class="btn primary" id="btnExportOverlayVid" style="font-size:12px; padding:9px 6px;">⬇ Скачать видео</button>
+          <button class="btn primary" id="btnPreviewOverlay" style="font-size:12px; padding:9px 6px;">▶ Смотреть весь ролик</button>
+          <button class="btn" id="btnVidMute" style="flex:0 0 46px; font-size:14px; padding:8px 4px;">🔇</button>
+          <button class="btn" id="btnInvertTrack" style="flex:0 0 46px; font-size:14px; padding:8px 4px;" title="Перевернуть 0↔100%">↕</button>
+        </div>
+        <div class="row">
+          <button class="btn" id="btnExportOverlayVid" style="font-size:12px; padding:9px 6px;">⬇ Скачать видео с волной</button>
           <button class="btn" id="btnExportFunscript" style="font-size:11px; padding:9px 6px;">.funscript</button>
         </div>
       </div>
