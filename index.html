@@ -1,0 +1,1355 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Step 1 v2 — Multi-Test & Multi-Depth Bench</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: #151923;
+      --panel2: #1c2230;
+      --border: #262c3d;
+      --text: #eef1f7;
+      --muted: #8b95ab;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --accent: #3b82f6;
+      --cyan: #38bdf8;
+      --violet: #a855f7;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; width: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      overflow: hidden;
+    }
+    .app {
+      display: flex; flex-direction: column; height: 100dvh;
+      padding: env(safe-area-inset-top) 8px env(safe-area-inset-bottom) 8px;
+      gap: 6px;
+    }
+    .hud {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;
+    }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 5px 6px; text-align: center;
+    }
+    .card .lbl { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .card .val { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 1px; }
+    .card .sub { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .stage {
+      position: relative; flex: 1; min-height: 180px;
+      background: #000; border: 2px solid var(--border); border-radius: 12px;
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .stage.state-ok { border-color: var(--ok); }
+    .stage.state-warn { border-color: var(--warn); }
+    .stage.state-bad { border-color: var(--bad); }
+    #video { display: none; }
+    #overlay { touch-action: none; display: block; }
+    .banner {
+      position: absolute; top: 6px; left: 6px; right: 6px;
+      background: rgba(11, 13, 18, 0.8); backdrop-filter: blur(6px);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 5px 8px; font-size: 11px; text-align: center; pointer-events: none;
+    }
+    .rec-badge {
+      position: absolute; bottom: 8px; left: 8px;
+      background: rgba(185, 28, 28, 0.9); color: #fff;
+      font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px;
+      display: none; pointer-events: none; font-variant-numeric: tabular-nums;
+    }
+    .rec-badge.show { display: block; }
+    .spark-wrap {
+      height: 62px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; overflow: hidden; position: relative;
+    }
+    #spark { width: 100%; height: 100%; display: block; }
+    .row {
+      display: flex; gap: 5px; align-items: center;
+    }
+    button, select, input[type="number"] {
+      background: var(--panel); color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px;
+      padding: 8px 8px; font-size: 12px; font-weight: 600;
+      cursor: pointer; min-width: 0;
+    }
+    .row > button, .row > select { flex: 1 1 0; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.active { background: #1e3a5f; border-color: var(--accent); }
+    button.rec { background: #b91c1c; border-color: var(--bad); color: #fff; }
+    button.good { background: #166534; border-color: var(--ok); color: #fff; }
+    button:disabled { opacity: 0.4; }
+
+    /* Выдвижная панель настроек и списка тестов */
+    .drawer {
+      display: none; position: fixed; inset: 0; z-index: 50;
+      background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(4px);
+      align-items: flex-end; justify-content: center;
+    }
+    .drawer.open { display: flex; }
+    .sheet {
+      width: 100%; max-width: 560px; max-height: 82dvh; overflow-y: auto;
+      background: var(--panel); border-top: 1px solid var(--border);
+      border-radius: 16px 16px 0 0; padding: 14px 12px calc(14px + env(safe-area-inset-bottom));
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .sheet-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-weight: 700; font-size: 14px;
+    }
+    .sheet-head button { flex: 0 0 auto; padding: 6px 12px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .field {
+      background: var(--panel2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px; font-size: 11px; color: var(--muted);
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .field b { color: var(--text); }
+    .field input[type="range"] { width: 100%; margin: 0; }
+    .field input[type="number"], .field select { width: 100%; padding: 6px; }
+    .test-list {
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .test-item {
+      background: var(--panel2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px 10px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      font-size: 11px;
+    }
+    .test-item .meta { color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .test-item button { flex: 0 0 auto; padding: 5px 9px; font-size: 11px; background: #3f1d24; border-color: #7f1d1d; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="hud">
+      <div class="card">
+        <div class="lbl">Глубина</div>
+        <div class="val" id="mDepth">--%</div>
+        <div class="sub" id="mMm">-- мм</div>
+      </div>
+      <div class="card">
+        <div class="lbl">Зона / Повт</div>
+        <div class="val" id="mZone">--</div>
+        <div class="sub" id="mHold">Удерж: 0.0с</div>
+      </div>
+      <div class="card">
+        <div class="lbl">Yaw / Рот</div>
+        <div class="val" id="mYaw">--°</div>
+        <div class="sub" id="mMouth">J:-- R:--</div>
+      </div>
+      <div class="card">
+        <div class="lbl" id="mDelLbl">FPS</div>
+        <div class="val" id="mFps">0</div>
+        <div class="sub" id="mHand">Рука: --</div>
+      </div>
+    </div>
+
+    <div class="stage" id="stage">
+      <video id="video" playsinline autoplay muted></video>
+      <canvas id="overlay"></canvas>
+      <div class="banner" id="banner">Нажмите «Старт» — загрузятся модели MediaPipe</div>
+      <div class="rec-badge" id="recBadge">REC 0.0с</div>
+    </div>
+
+    <div class="spark-wrap">
+      <canvas id="spark"></canvas>
+    </div>
+
+    <div class="row">
+      <select id="presetSel" aria-label="Сценарий теста" style="flex: 1.7">
+        <option value="norm_45">Норма (45°)</option>
+        <option value="norm_60" selected>Норма (60°)</option>
+        <option value="norm_90">Норма (90° профиль)</option>
+        <option value="fast_tempo">Быстрый темп</option>
+        <option value="deep_hold">Удержание (90%+)</option>
+        <option value="cheat_perspective">Чит: перспектива</option>
+        <option value="cheat_closed_mouth">Чит: закрытый рот</option>
+        <option value="cheat_hand">Чит: рука в зоне</option>
+        <option value="custom">Свой тест</option>
+      </select>
+      <select id="durSel" aria-label="Длительность" style="flex: 0.85">
+        <option value="15" selected>15с</option>
+        <option value="30">30с</option>
+        <option value="60">60с</option>
+        <option value="0">Ручн.</option>
+      </select>
+      <button id="btnSettings" style="flex: 0.95">Настр.</button>
+    </div>
+
+    <div class="row">
+      <button id="btnStart" class="primary">Старт</button>
+      <button id="btnCam" disabled>Фронт</button>
+      <button id="btnCal" disabled>Калибр.</button>
+      <button id="btnRec" disabled>● Тест</button>
+      <button id="btnExport" disabled>JSON (0)</button>
+    </div>
+  </div>
+
+  <!-- Панель настроек и записанных тестов -->
+  <div class="drawer" id="drawer">
+    <div class="sheet">
+      <div class="sheet-head">
+        <span>Настройки стенда и тесты</span>
+        <button id="btnCloseDrawer">Закрыть</button>
+      </div>
+
+      <div class="grid2">
+        <div class="field">
+          <span>Точек оси (кривая): <b id="ptsLbl">4 тчк</b></span>
+          <select id="ptsSel">
+            <option value="2">2 точки (0% → 100%)</option>
+            <option value="3">3 точки (0 / 50 / 100%)</option>
+            <option value="4" selected>4 точки (0 / 33 / 66 / 100%)</option>
+            <option value="5">5 точек (0 / 25 / 50 / 75 / 100%)</option>
+          </select>
+        </div>
+        <div class="field">
+          <span>Длина оси (мм)</span>
+          <input id="lenInput" type="number" min="50" max="400" step="5" value="160" />
+        </div>
+        <div class="field">
+          <span>Коридор оси: <b id="corVal">25%</b></span>
+          <input id="corRange" type="range" min="10" max="50" value="25" />
+        </div>
+        <div class="field">
+          <span>Сглаживание EMA: <b id="emaVal">0.35</b></span>
+          <input id="emaRange" type="range" min="10" max="90" value="35" />
+        </div>
+        <div class="field">
+          <span>Разрешение камеры</span>
+          <select id="resSel">
+            <option value="480" selected>480p (макс. FPS)</option>
+            <option value="720">720p (чётче)</option>
+          </select>
+        </div>
+        <div class="field">
+          <span>Трекинг рук (каждый 3-й кадр)</span>
+          <button id="btnHandToggle" class="active">Руки: Вкл</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <button id="btnBeep">Звук зон: Выкл</button>
+        <button id="btnClearTests" style="background:#3f1d24; border-color:#7f1d1d;">Очистить все тесты</button>
+      </div>
+
+      <div class="sheet-head" style="margin-top:4px;">
+        <span>Записанные тесты (<span id="testCountLbl">0</span>)</span>
+        <span id="storageSizeLbl" style="font-size:11px; color:var(--muted); font-weight:500;">0 КБ</span>
+      </div>
+      <div class="test-list" id="testList"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import {
+      FaceLandmarker,
+      HandLandmarker,
+      FilesetResolver
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs";
+
+    const WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm";
+    const FACE_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+    const HAND_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+
+    const LS_TESTS_KEY = "dt_bench_v2_tests";
+    const LS_CAL_KEY = "dt_bench_v2_cal";
+    const DEPTH_ZONES = [25, 50, 75, 90, 100];
+
+    const els = {
+      video: document.getElementById("video"),
+      canvas: document.getElementById("overlay"),
+      spark: document.getElementById("spark"),
+      stage: document.getElementById("stage"),
+      banner: document.getElementById("banner"),
+      recBadge: document.getElementById("recBadge"),
+      mDepth: document.getElementById("mDepth"),
+      mMm: document.getElementById("mMm"),
+      mZone: document.getElementById("mZone"),
+      mHold: document.getElementById("mHold"),
+      mYaw: document.getElementById("mYaw"),
+      mMouth: document.getElementById("mMouth"),
+      mFps: document.getElementById("mFps"),
+      mDelLbl: document.getElementById("mDelLbl"),
+      mHand: document.getElementById("mHand"),
+      presetSel: document.getElementById("presetSel"),
+      durSel: document.getElementById("durSel"),
+      btnSettings: document.getElementById("btnSettings"),
+      btnStart: document.getElementById("btnStart"),
+      btnCam: document.getElementById("btnCam"),
+      btnCal: document.getElementById("btnCal"),
+      btnRec: document.getElementById("btnRec"),
+      btnExport: document.getElementById("btnExport"),
+      drawer: document.getElementById("drawer"),
+      btnCloseDrawer: document.getElementById("btnCloseDrawer"),
+      ptsSel: document.getElementById("ptsSel"),
+      ptsLbl: document.getElementById("ptsLbl"),
+      lenInput: document.getElementById("lenInput"),
+      corRange: document.getElementById("corRange"),
+      corVal: document.getElementById("corVal"),
+      emaRange: document.getElementById("emaRange"),
+      emaVal: document.getElementById("emaVal"),
+      resSel: document.getElementById("resSel"),
+      btnHandToggle: document.getElementById("btnHandToggle"),
+      btnBeep: document.getElementById("btnBeep"),
+      btnClearTests: document.getElementById("btnClearTests"),
+      testList: document.getElementById("testList"),
+      testCountLbl: document.getElementById("testCountLbl"),
+      storageSizeLbl: document.getElementById("storageSizeLbl"),
+    };
+
+    const ctx = els.canvas.getContext("2d");
+    const sctx = els.spark.getContext("2d");
+    const anchorCanvas = document.createElement("canvas");
+    anchorCanvas.width = 16;
+    anchorCanvas.height = 16;
+    const actx = anchorCanvas.getContext("2d", { willReadFrequently: true });
+
+    let fileset = null;
+    let faceLandmarker = null;
+    let handLandmarker = null;
+    let delegateUsed = "";
+    let stream = null;
+    let rafId = null;
+    let wakeLock = null;
+    let running = false;
+    let facingMode = "user";
+    let audioCtx = null;
+    let soundOn = false;
+    let handEnabled = true;
+
+    // Параметры калибровки (2..5 точек в 0..1 координатах canvas)
+    let calTargetCount = 4;
+    let calPoints = [];
+    let isCalibrating = false;
+    let toyLengthMm = 160;
+    let corridorPct = 25;
+    let emaAlpha = 0.35;
+    let anchorRef = null;
+    let lastAnchorDiff = 0;
+
+    // Текущее состояние трекинга
+    let smoothDepth = 0;
+    let prevSmoothDepth = 0;
+    let holdMs = 0;
+    let liveReps = 0;
+    let repPhaseDown = false;
+    let lastZoneIdx = 0;
+    let lastHoldBeepTs = 0;
+    let lastVideoTime = -1;
+    let lastInferTs = 0;
+    let lastFrameTs = 0;
+    let frameCounter = 0;
+    let fpsFrames = 0;
+    let fpsWindowStart = performance.now();
+
+    // Кэш последнего детекта рук (обновляется каждый 3-й кадр)
+    let cachedHand = { detected: 0, inZone: 0, minDist: 999, pts: [] };
+
+    // Буфер графика
+    const history = [];
+    const MAX_HIST = 170;
+
+    // Мульти-тест хранилище
+    let savedTests = [];
+    let recActive = false;
+    let recStartTs = 0;
+    let recTargetMs = 15000;
+    let recPreset = "norm_60";
+    let recFrames = [];
+    let recZoneMs = [0, 0, 0, 0, 0];
+    let recReps = 0;
+    let recRepDown = false;
+
+    // --- Восстановление из localStorage ---
+    function loadSavedState() {
+      try {
+        const rawCal = localStorage.getItem(LS_CAL_KEY);
+        if (rawCal) {
+          const c = JSON.parse(rawCal);
+          if (Array.isArray(c.calPoints) && c.calPoints.length >= 2) {
+            calPoints = c.calPoints;
+            calTargetCount = c.calPoints.length;
+            els.ptsSel.value = String(calTargetCount);
+            els.ptsLbl.textContent = `${calTargetCount} тчк`;
+          }
+          if (c.toyLengthMm) { toyLengthMm = c.toyLengthMm; els.lenInput.value = String(toyLengthMm); }
+          if (c.corridorPct) { corridorPct = c.corridorPct; els.corRange.value = String(corridorPct); els.corVal.textContent = corridorPct + "%"; }
+          if (c.emaAlpha) { emaAlpha = c.emaAlpha; els.emaRange.value = String(Math.round(emaAlpha * 100)); els.emaVal.textContent = emaAlpha.toFixed(2); }
+        }
+      } catch (_) {}
+
+      try {
+        const rawTests = localStorage.getItem(LS_TESTS_KEY);
+        if (rawTests) {
+          const parsed = JSON.parse(rawTests);
+          if (Array.isArray(parsed)) savedTests = parsed;
+        }
+      } catch (_) {}
+      renderTestList();
+    }
+
+    function persistCal() {
+      try {
+        localStorage.setItem(LS_CAL_KEY, JSON.stringify({
+          calPoints, toyLengthMm, corridorPct, emaAlpha
+        }));
+      } catch (_) {}
+    }
+
+    function persistTests() {
+      try {
+        localStorage.setItem(LS_TESTS_KEY, JSON.stringify(savedTests));
+      } catch (e) {
+        els.banner.textContent = "Память localStorage заполнена — экспортируйте JSON сейчас";
+      }
+      renderTestList();
+    }
+
+    function renderTestList() {
+      const n = savedTests.length;
+      els.btnExport.textContent = `JSON (${n})`;
+      els.btnExport.disabled = n === 0;
+      els.btnExport.classList.toggle("good", n > 0);
+      els.testCountLbl.textContent = String(n);
+
+      const bytes = new Blob([JSON.stringify(savedTests)]).size;
+      els.storageSizeLbl.textContent = `${(bytes / 1024).toFixed(0)} КБ`;
+
+      els.testList.innerHTML = "";
+      if (n === 0) {
+        els.testList.innerHTML = `<div style="font-size:12px; color:var(--muted); text-align:center; padding:8px;">Пока нет записанных тестов</div>`;
+        return;
+      }
+      savedTests.forEach((t, idx) => {
+        const s = t.summary;
+        const item = document.createElement("div");
+        item.className = "test-item";
+        item.innerHTML = `
+          <div>
+            <b>#${idx + 1} · ${t.preset}</b> (${(s.durationMs / 1000).toFixed(1)}с, ${s.avgFps} FPS)
+            <div class="meta">Лицо: ${s.facePct}% · Макс: ${s.maxDepthPct}% (${s.maxDepthMm}мм) · Повт: ${s.reps} · Yaw: ${s.avgYaw}° · Рука: ${s.handInZonePct}%</div>
+          </div>
+        `;
+        const delBtn = document.createElement("button");
+        delBtn.textContent = "Удалить";
+        delBtn.addEventListener("click", () => {
+          savedTests.splice(idx, 1);
+          persistTests();
+        });
+        item.appendChild(delBtn);
+        els.testList.appendChild(item);
+      });
+    }
+
+    // --- Звук ---
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    }
+
+    function beep(freq = 880, dur = 0.05) {
+      if (!soundOn || !audioCtx) return;
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.14, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    // --- UI обработчики ---
+    els.btnSettings.addEventListener("click", () => els.drawer.classList.add("open"));
+    els.btnCloseDrawer.addEventListener("click", () => els.drawer.classList.remove("open"));
+    els.drawer.addEventListener("click", (e) => {
+      if (e.target === els.drawer) els.drawer.classList.remove("open");
+    });
+
+    els.ptsSel.addEventListener("change", () => {
+      calTargetCount = Number(els.ptsSel.value);
+      els.ptsLbl.textContent = `${calTargetCount} тчк`;
+    });
+    els.lenInput.addEventListener("change", () => {
+      toyLengthMm = Math.max(50, Math.min(400, Number(els.lenInput.value) || 160));
+      els.lenInput.value = String(toyLengthMm);
+      persistCal();
+    });
+    els.corRange.addEventListener("input", () => {
+      corridorPct = Number(els.corRange.value);
+      els.corVal.textContent = corridorPct + "%";
+      persistCal();
+    });
+    els.emaRange.addEventListener("input", () => {
+      emaAlpha = Number(els.emaRange.value) / 100;
+      els.emaVal.textContent = emaAlpha.toFixed(2);
+      persistCal();
+    });
+    els.btnBeep.addEventListener("click", () => {
+      ensureAudio();
+      soundOn = !soundOn;
+      els.btnBeep.textContent = soundOn ? "Звук зон: Вкл" : "Звук зон: Выкл";
+      els.btnBeep.classList.toggle("active", soundOn);
+      if (soundOn) beep(660, 0.06);
+    });
+    els.btnHandToggle.addEventListener("click", async () => {
+      handEnabled = !handEnabled;
+      els.btnHandToggle.textContent = handEnabled ? "Руки: Вкл" : "Руки: Выкл";
+      els.btnHandToggle.classList.toggle("active", handEnabled);
+      cachedHand = { detected: 0, inZone: 0, minDist: 999, pts: [] };
+      if (handEnabled && running && !handLandmarker) {
+        await initHandLandmarker();
+      }
+    });
+    els.btnClearTests.addEventListener("click", () => {
+      if (savedTests.length === 0) return;
+      if (confirm(`Удалить все записанные тесты (${savedTests.length} шт.)?`)) {
+        savedTests = [];
+        persistTests();
+      }
+    });
+
+    // --- MediaPipe ---
+    async function initModels() {
+      if (!fileset) {
+        els.banner.textContent = "Загрузка MediaPipe WASM...";
+        fileset = await FilesetResolver.forVisionTasks(WASM_URL);
+      }
+      if (!faceLandmarker) {
+        els.banner.textContent = "Загрузка модели лица...";
+        for (const del of ["GPU", "CPU"]) {
+          try {
+            faceLandmarker = await FaceLandmarker.createFromOptions(fileset, {
+              baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate: del },
+              runningMode: "VIDEO",
+              numFaces: 1,
+              outputFaceBlendshapes: true,
+              outputFacialTransformationMatrixes: true,
+              minFaceDetectionConfidence: 0.4,
+              minFacePresenceConfidence: 0.4,
+              minTrackingConfidence: 0.4,
+            });
+            delegateUsed = del;
+            els.mDelLbl.textContent = `FPS (${del})`;
+            break;
+          } catch (err) {
+            console.warn(`Face ${del} failed:`, err);
+          }
+        }
+        if (!faceLandmarker) throw new Error("Не удалось запустить FaceLandmarker");
+      }
+      if (handEnabled && !handLandmarker) {
+        await initHandLandmarker();
+      }
+    }
+
+    async function initHandLandmarker() {
+      if (!fileset || handLandmarker) return;
+      els.banner.textContent = "Загрузка модели рук...";
+      for (const del of [delegateUsed || "GPU", "CPU"]) {
+        try {
+          handLandmarker = await HandLandmarker.createFromOptions(fileset, {
+            baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: del },
+            runningMode: "VIDEO",
+            numHands: 2,
+            minHandDetectionConfidence: 0.4,
+            minHandPresenceConfidence: 0.4,
+            minTrackingConfidence: 0.4,
+          });
+          return;
+        } catch (err) {
+          console.warn(`Hand ${del} failed:`, err);
+        }
+      }
+    }
+
+    // --- Камера ---
+    function fitCanvas() {
+      const vw = els.video.videoWidth;
+      const vh = els.video.videoHeight;
+      if (!vw || !vh) return;
+      els.canvas.width = vw;
+      els.canvas.height = vh;
+      const rect = els.stage.getBoundingClientRect();
+      const scale = Math.min(rect.width / vw, rect.height / vh);
+      els.canvas.style.width = Math.floor(vw * scale) + "px";
+      els.canvas.style.height = Math.floor(vh * scale) + "px";
+
+      const sr = els.spark.parentElement.getBoundingClientRect();
+      els.spark.width = Math.max(100, Math.floor(sr.width * devicePixelRatio));
+      els.spark.height = Math.max(40, Math.floor(sr.height * devicePixelRatio));
+    }
+    window.addEventListener("resize", fitCanvas);
+
+    async function startCamera() {
+      stopCamera();
+      const targetH = Number(els.resSel.value);
+      const targetW = targetH === 720 ? 1280 : 640;
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: facingMode },
+          width: { ideal: targetW },
+          height: { ideal: targetH },
+          frameRate: { ideal: 60, min: 24 },
+        },
+      });
+      els.video.srcObject = stream;
+      await new Promise((res) => { els.video.onloadedmetadata = () => res(); });
+      await els.video.play();
+      fitCanvas();
+      try {
+        if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen");
+      } catch (_) {}
+    }
+
+    function stopCamera() {
+      if (recActive) finishTest();
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+      }
+      if (wakeLock) {
+        wakeLock.release().catch(() => {});
+        wakeLock = null;
+      }
+      running = false;
+    }
+
+    els.btnStart.addEventListener("click", async () => {
+      if (running) {
+        stopCamera();
+        els.btnStart.textContent = "Старт";
+        els.btnStart.classList.add("primary");
+        els.btnCam.disabled = true;
+        els.btnCal.disabled = true;
+        els.btnRec.disabled = true;
+        els.banner.textContent = "Остановлено";
+        return;
+      }
+      if (soundOn) ensureAudio();
+      els.btnStart.disabled = true;
+      try {
+        await initModels();
+        els.banner.textContent = "Запрос камеры...";
+        await startCamera();
+        running = true;
+        lastVideoTime = -1;
+        lastFrameTs = performance.now();
+        els.btnStart.textContent = "Стоп";
+        els.btnStart.classList.remove("primary");
+        els.btnCam.disabled = false;
+        els.btnCal.disabled = false;
+        els.btnRec.disabled = false;
+        if (calPoints.length >= 2) captureAnchorPatch();
+        updateBanner();
+        loop();
+      } catch (e) {
+        els.banner.textContent = "Ошибка: " + (e.message || e);
+      } finally {
+        els.btnStart.disabled = false;
+      }
+    });
+
+    els.btnCam.addEventListener("click", async () => {
+      if (!running) return;
+      facingMode = facingMode === "user" ? "environment" : "user";
+      els.btnCam.textContent = facingMode === "user" ? "Фронт" : "Тыл";
+      calPoints = []; isCalibrating = false; anchorRef = null;
+      await startCamera();
+      running = true;
+      lastVideoTime = -1;
+      updateBanner();
+      loop();
+    });
+
+    els.resSel.addEventListener("change", async () => {
+      if (!running) return;
+      await startCamera();
+      running = true;
+      lastVideoTime = -1;
+      if (calPoints.length >= 2) captureAnchorPatch();
+      loop();
+    });
+
+    // --- Мульти-точечная калибровка (2..5 точек) ---
+    els.btnCal.addEventListener("click", () => {
+      calPoints = [];
+      isCalibrating = true;
+      anchorRef = null;
+      holdMs = 0;
+      liveReps = 0;
+      updateBanner();
+    });
+
+    els.canvas.addEventListener("pointerdown", (e) => {
+      if (!isCalibrating) return;
+      const rect = els.canvas.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      calPoints.push({ x: nx, y: ny });
+      if (calPoints.length >= calTargetCount) {
+        isCalibrating = false;
+        persistCal();
+        captureAnchorPatch();
+      }
+      updateBanner();
+    });
+
+    function updateBanner(msg) {
+      if (msg) { els.banner.textContent = msg; return; }
+      if (isCalibrating) {
+        const idx = calPoints.length;
+        const pct = Math.round((idx / (calTargetCount - 1)) * 100);
+        const label = idx === 0 ? "КОНЧИК (0%)" : (idx === calTargetCount - 1 ? "ОСНОВАНИЕ (100%)" : `ТОЧКА ${idx + 1} (~${pct}%)`);
+        els.banner.textContent = `Тап ${idx + 1}/${calTargetCount}: нажмите на ${label}`;
+      } else if (calPoints.length >= 2) {
+        els.banner.textContent = `Ось готова (${calPoints.length} тчк, ${toyLengthMm} мм). Выберите пресет и жмите «● Тест»`;
+      } else {
+        els.banner.textContent = `Нажмите «Калибр.» и задайте ${calTargetCount} точки вдоль оси`;
+      }
+    }
+
+    // --- Якорь (контроль сдвига штатива у основания) ---
+    function sampleBasePatch() {
+      if (!els.video.videoWidth || calPoints.length < 2) return null;
+      const vw = els.video.videoWidth, vh = els.video.videoHeight;
+      const base = calPoints[calPoints.length - 1];
+      const rx = (facingMode === "user" ? 1 - base.x : base.x) * vw;
+      const ry = base.y * vh;
+      const sz = Math.max(16, Math.round(Math.min(vw, vh) * 0.08));
+      const sx = Math.max(0, Math.min(vw - sz, rx - sz / 2));
+      const sy = Math.max(0, Math.min(vh - sz, ry - sz / 2));
+      actx.drawImage(els.video, sx, sy, sz, sz, 0, 0, 16, 16);
+      const data = actx.getImageData(0, 0, 16, 16).data;
+      const gray = new Uint8Array(256);
+      for (let i = 0; i < 256; i++) {
+        gray[i] = (data[i * 4] * 77 + data[i * 4 + 1] * 150 + data[i * 4 + 2] * 29) >> 8;
+      }
+      return gray;
+    }
+
+    function captureAnchorPatch() {
+      anchorRef = sampleBasePatch();
+      lastAnchorDiff = 0;
+    }
+
+    function checkAnchorDiff() {
+      if (!anchorRef) return 0;
+      const cur = sampleBasePatch();
+      if (!cur) return 0;
+      let sum = 0;
+      for (let i = 0; i < 256; i++) sum += Math.abs(cur[i] - anchorRef[i]);
+      return sum / 256;
+    }
+
+    // --- Геометрия полилинии ---
+    function buildPolyline(w, h) {
+      if (calPoints.length < 2) return null;
+      const pts = calPoints.map((p) => ({ x: p.x * w, y: p.y * h }));
+      const segLens = [];
+      const cumLens = [0];
+      let totalLen = 0;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const len = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+        segLens.push(len);
+        totalLen += len;
+        cumLens.push(totalLen);
+      }
+      if (totalLen < 12) return null;
+      return { pts, segLens, cumLens, totalLen };
+    }
+
+    function projectOnPolyline(pt, poly) {
+      let bestDist = Infinity;
+      let bestArc = 0;
+      let bestUnclampedArc = 0;
+      let bestProj = poly.pts[0];
+
+      for (let i = 0; i < poly.pts.length - 1; i++) {
+        const a = poly.pts[i], b = poly.pts[i + 1];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const len = poly.segLens[i];
+        if (len < 1) continue;
+        const rawU = ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / (len * len);
+        const u = Math.max(0, Math.min(1, rawU));
+        const px = a.x + u * dx;
+        const py = a.y + u * dy;
+        const dist = Math.hypot(pt.x - px, pt.y - py);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestProj = { x: px, y: py };
+          bestArc = poly.cumLens[i] + u * len;
+          // Необрезанная проекция на крайних сегментах
+          if (i === 0 && rawU < 0) {
+            bestUnclampedArc = rawU * len;
+          } else if (i === poly.pts.length - 2 && rawU > 1) {
+            bestUnclampedArc = poly.cumLens[i] + rawU * len;
+          } else {
+            bestUnclampedArc = bestArc;
+          }
+        }
+      }
+      return {
+        depthPct: (bestArc / poly.totalLen) * 100,
+        unclampedPct: (bestUnclampedArc / poly.totalLen) * 100,
+        offAxisPct: (bestDist / poly.totalLen) * 100,
+        proj: bestProj,
+      };
+    }
+
+    function pointAtFraction(frac, poly) {
+      const target = Math.max(0, Math.min(1, frac)) * poly.totalLen;
+      for (let i = 0; i < poly.segLens.length; i++) {
+        const start = poly.cumLens[i], end = poly.cumLens[i + 1];
+        if (target <= end || i === poly.segLens.length - 1) {
+          const len = Math.max(1e-5, poly.segLens[i]);
+          const u = (target - start) / len;
+          const a = poly.pts[i], b = poly.pts[i + 1];
+          const nx = -(b.y - a.y) / len;
+          const ny = (b.x - a.x) / len;
+          return { x: a.x + u * (b.x - a.x), y: a.y + u * (b.y - a.y), nx, ny };
+        }
+      }
+      return { x: poly.pts[0].x, y: poly.pts[0].y, nx: 0, ny: 1 };
+    }
+
+    function getZoneIndex(depthPct) {
+      if (depthPct < 25) return 0;
+      if (depthPct < 50) return 1;
+      if (depthPct < 75) return 2;
+      if (depthPct < 90) return 3;
+      return 4;
+    }
+
+    function drawAxis(w, h, poly) {
+      if (calPoints.length === 0) return;
+      ctx.save();
+      if (poly) {
+        const halfW = poly.totalLen * (corridorPct / 100);
+        // Коридор вокруг полилинии
+        ctx.strokeStyle = "rgba(59, 130, 246, 0.16)";
+        ctx.lineWidth = halfW * 2;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(poly.pts[0].x, poly.pts[0].y);
+        for (let i = 1; i < poly.pts.length; i++) ctx.lineTo(poly.pts[i].x, poly.pts[i].y);
+        ctx.stroke();
+
+        // Главная кривая оси
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(poly.pts[0].x, poly.pts[0].y);
+        for (let i = 1; i < poly.pts.length; i++) ctx.lineTo(poly.pts[i].x, poly.pts[i].y);
+        ctx.stroke();
+
+        // Отметки зон глубины (25, 50, 75, 90, 100%)
+        ctx.font = "bold 11px sans-serif";
+        for (const z of DEPTH_ZONES) {
+          const p = pointAtFraction(z / 100, poly);
+          ctx.strokeStyle = z >= 90 ? "#22c55e" : (z >= 75 ? "#facc15" : "rgba(255,255,255,0.65)");
+          ctx.lineWidth = z >= 90 ? 2.5 : 1.5;
+          ctx.beginPath();
+          ctx.moveTo(p.x - p.nx * 9, p.y - p.ny * 9);
+          ctx.lineTo(p.x + p.nx * 9, p.y + p.ny * 9);
+          ctx.stroke();
+          ctx.fillStyle = ctx.strokeStyle;
+          ctx.fillText(`${z}%`, p.x + p.nx * 13, p.y + p.ny * 13);
+        }
+      }
+
+      // Калибровочные точки
+      calPoints.forEach((cp, i) => {
+        const x = cp.x * w, y = cp.y * h;
+        ctx.fillStyle = i === 0 ? "#38bdf8" : (i === calPoints.length - 1 ? "#22c55e" : "#e2e8f0");
+        ctx.beginPath(); ctx.arc(x, y, 5.5, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    function drawSpark() {
+      const w = els.spark.width, h = els.spark.height;
+      sctx.clearRect(0, 0, w, h);
+
+      // Горизонтальные линии зон 25 / 50 / 75 / 90%
+      for (const z of [25, 50, 75, 90]) {
+        const y = h * (1 - z / 100);
+        sctx.strokeStyle = z === 90 ? "rgba(34,197,94,0.45)" : (z === 75 ? "rgba(250,204,21,0.3)" : "rgba(148,163,184,0.2)");
+        sctx.setLineDash([4 * devicePixelRatio, 4 * devicePixelRatio]);
+        sctx.lineWidth = 1 * devicePixelRatio;
+        sctx.beginPath(); sctx.moveTo(0, y); sctx.lineTo(w, y); sctx.stroke();
+      }
+      sctx.setLineDash([]);
+
+      if (history.length < 2) return;
+      sctx.lineWidth = 2 * devicePixelRatio;
+      for (let i = 1; i < history.length; i++) {
+        const prev = history[i - 1], curr = history[i];
+        const x1 = ((i - 1) / (MAX_HIST - 1)) * w;
+        const x2 = (i / (MAX_HIST - 1)) * w;
+        const y1 = h - (prev.d / 100) * (h - 6 * devicePixelRatio) - 3 * devicePixelRatio;
+        const y2 = h - (curr.d / 100) * (h - 6 * devicePixelRatio) - 3 * devicePixelRatio;
+        sctx.strokeStyle = curr.hand ? "#ef4444" : (curr.ok ? "#22c55e" : (curr.face ? "#f59e0b" : "#ef4444"));
+        sctx.beginPath(); sctx.moveTo(x1, y1); sctx.lineTo(x2, y2); sctx.stroke();
+      }
+    }
+
+    // --- Запись и сводка теста ---
+    els.btnRec.addEventListener("click", () => {
+      if (recActive) {
+        finishTest();
+      } else {
+        if (soundOn) ensureAudio();
+        recActive = true;
+        recStartTs = performance.now();
+        const durSec = Number(els.durSel.value);
+        recTargetMs = durSec > 0 ? durSec * 1000 : 0;
+        recPreset = els.presetSel.value;
+        recFrames = [];
+        recZoneMs = [0, 0, 0, 0, 0];
+        recReps = 0;
+        recRepDown = false;
+        els.btnRec.classList.add("rec");
+        els.btnRec.textContent = "■ Стоп";
+        els.recBadge.classList.add("show");
+        beep(780, 0.08);
+      }
+    });
+
+    function median(arr) {
+      if (!arr.length) return 0;
+      const s = [...arr].sort((a, b) => a - b);
+      const m = Math.floor(s.length / 2);
+      return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+    }
+
+    function computeSummary(frames, zoneMs, reps) {
+      const n = frames.length;
+      if (n === 0) {
+        return { durationMs: 0, frameCount: 0, avgFps: 0, facePct: 0, handInZonePct: 0, maxDepthPct: 0, maxDepthMm: 0, reps: 0, avgYaw: 0 };
+      }
+      const durationMs = frames[n - 1].t;
+      const faceFrames = frames.filter((f) => f.f === 1);
+      const handZoneFrames = frames.filter((f) => f.hz === 1);
+      const depths = faceFrames.map((f) => f.e);
+      const yaws = faceFrames.map((f) => f.y);
+      const pitches = faceFrames.map((f) => f.p);
+      const rolls = faceFrames.map((f) => f.r);
+      const jaws = faceFrames.map((f) => f.j);
+      const rats = faceFrames.map((f) => f.mr);
+      const offs = faceFrames.map((f) => f.o);
+      const infs = frames.map((f) => f.inf);
+
+      const sortedDepths = [...depths].sort((a, b) => a - b);
+      const p95 = sortedDepths.length ? sortedDepths[Math.floor(sortedDepths.length * 0.95)] : 0;
+      const maxD = sortedDepths.length ? sortedDepths[sortedDepths.length - 1] : 0;
+      const avg = (arr) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
+
+      return {
+        durationMs,
+        frameCount: n,
+        avgFps: durationMs > 0 ? Number(((n * 1000) / durationMs).toFixed(1)) : 0,
+        avgInferMs: Number(avg(infs).toFixed(1)),
+        maxInferMs: Math.max(...infs),
+        facePct: Number(((faceFrames.length / n) * 100).toFixed(1)),
+        handInZonePct: Number(((handZoneFrames.length / n) * 100).toFixed(1)),
+        maxDepthPct: Number(maxD.toFixed(1)),
+        p95DepthPct: Number(p95.toFixed(1)),
+        maxDepthMm: Math.round((maxD / 100) * toyLengthMm),
+        reps,
+        avgRpm: durationMs > 2000 ? Number(((reps / durationMs) * 60000).toFixed(1)) : 0,
+        avgOffAxisPct: Number(avg(offs).toFixed(1)),
+        avgYaw: Number(avg(yaws).toFixed(1)),
+        avgPitch: Number(avg(pitches).toFixed(1)),
+        avgRoll: Number(avg(rolls).toFixed(1)),
+        mouth: {
+          jawMin: jaws.length ? Math.min(...jaws) : 0,
+          jawMed: Number(median(jaws).toFixed(3)),
+          jawMax: jaws.length ? Math.max(...jaws) : 0,
+          ratMin: rats.length ? Math.min(...rats) : 0,
+          ratMed: Number(median(rats).toFixed(3)),
+          ratMax: rats.length ? Math.max(...rats) : 0,
+        },
+        zoneMs: {
+          z0_25: Math.round(zoneMs[0]),
+          z25_50: Math.round(zoneMs[1]),
+          z50_75: Math.round(zoneMs[2]),
+          z75_90: Math.round(zoneMs[3]),
+          z90_100: Math.round(zoneMs[4]),
+        },
+      };
+    }
+
+    function finishTest() {
+      recActive = false;
+      els.btnRec.classList.remove("rec");
+      els.btnRec.textContent = "● Тест";
+      els.recBadge.classList.remove("show");
+      beep(520, 0.12);
+
+      if (recFrames.length < 5) {
+        updateBanner("Тест слишком короткий, не сохранён");
+        return;
+      }
+
+      const summary = computeSummary(recFrames, recZoneMs, recReps);
+      const testRecord = {
+        id: savedTests.length + 1,
+        preset: recPreset,
+        recordedAt: new Date().toISOString(),
+        config: {
+          delegate: delegateUsed,
+          facingMode,
+          videoSize: [els.canvas.width, els.canvas.height],
+          handEnabled,
+          toyLengthMm,
+          corridorPct,
+          emaAlpha,
+          calPoints: calPoints.map((p) => ({ x: Number(p.x.toFixed(4)), y: Number(p.y.toFixed(4)) })),
+        },
+        summary,
+        // Легенда коротких ключей кадров для экономии объёма JSON:
+        // t:ms, dt:ms, inf:inferMs, f:face(0/1), r:raw%, e:ema%, u:unclamped%, mm:depthMm,
+        // v:vel%/s, z:zoneIdx(0..4), o:offAxis%, cd:chinDepth%, nd:noseDepth%,
+        // y:yaw°, p:pitch°, rl:roll°, j:jawOpen, mf:mouthFunnel, mp:mouthPucker, mc:mouthClose,
+        // mr:lipGap/faceH, mw:mouthW/faceH, hd:handDetected, hz:handInZone, ho:handMinDist%, anc:anchorDiff
+        frames: recFrames,
+      };
+      savedTests.push(testRecord);
+      persistTests();
+      updateBanner(`Сохранён #${testRecord.id} (${recPreset}): ${summary.avgFps} FPS, лицо ${summary.facePct}%, макс ${summary.maxDepthPct}%, повт ${summary.reps}`);
+    }
+
+    // --- Надёжный экспорт всех тестов в Safari / iOS ---
+    els.btnExport.addEventListener("click", async () => {
+      if (savedTests.length === 0) return;
+      const exportObj = {
+        schemaVersion: 2,
+        exportedAt: new Date().toISOString(),
+        userAgent: navigator.userAgent,
+        depthZonesPct: DEPTH_ZONES,
+        frameKeys: {
+          t: "ms_from_start", dt: "frame_dt_ms", inf: "infer_ms", f: "face_0_1",
+          r: "raw_depth_pct", e: "ema_depth_pct", u: "unclamped_depth_pct", mm: "depth_mm",
+          v: "vel_pct_per_sec", z: "zone_idx_0_to_4", o: "off_axis_pct",
+          cd: "chin_depth_pct", nd: "nose_depth_pct",
+          y: "yaw_deg", p: "pitch_deg", rl: "roll_deg",
+          j: "jawOpen", mf: "mouthFunnel", mp: "mouthPucker", mc: "mouthClose",
+          mr: "lipGap_div_faceH", mw: "mouthW_div_faceH",
+          hd: "hand_detected", hz: "hand_in_zone", ho: "hand_min_dist_pct", anc: "anchor_diff"
+        },
+        tests: savedTests,
+      };
+      const jsonStr = JSON.stringify(exportObj);
+      const filename = `dt-bench-${savedTests.length}tests-${Date.now()}.json`;
+
+      // 1. iOS Share Sheet (сохранение в Файлы / AirDrop / Telegram в 1 тап)
+      try {
+        const file = new File([jsonStr], filename, { type: "application/json" });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: filename });
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+
+      // 2. Фолбэк: обычное скачивание файла по прямому тапу
+      const blob = new Blob([jsonStr], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    });
+
+    // --- Главный цикл ---
+    function loop() {
+      if (!running) return;
+      rafId = requestAnimationFrame(loop);
+
+      const video = els.video;
+      if (video.readyState < 2 || video.currentTime === lastVideoTime) return;
+      lastVideoTime = video.currentTime;
+      frameCounter++;
+
+      const now = performance.now();
+      const dt = Math.max(1, Math.min(120, now - lastFrameTs));
+      lastFrameTs = now;
+      const inferTs = Math.max(Math.round(now), lastInferTs + 1);
+      lastInferTs = inferTs;
+
+      const w = els.canvas.width;
+      const h = els.canvas.height;
+      const mirrored = facingMode === "user";
+
+      // Отрисовка кадра
+      ctx.save();
+      if (mirrored) {
+        ctx.translate(w, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(video, 0, 0, w, h);
+      ctx.restore();
+
+      const poly = buildPolyline(w, h);
+      drawAxis(w, h, poly);
+
+      // Инференс
+      const t0 = performance.now();
+      const faceRes = faceLandmarker.detectForVideo(video, inferTs);
+
+      if (handEnabled && handLandmarker && frameCounter % 3 === 0) {
+        const handRes = handLandmarker.detectForVideo(video, inferTs);
+        let hDet = 0, hInZone = 0, hMinDist = 999;
+        const hPts = [];
+        if (handRes.landmarks && handRes.landmarks.length > 0) {
+          hDet = handRes.landmarks.length;
+          const keyIdx = [0, 4, 8, 12, 16, 20];
+          for (const hand of handRes.landmarks) {
+            for (const ki of keyIdx) {
+              const pt = {
+                x: (mirrored ? 1 - hand[ki].x : hand[ki].x) * w,
+                y: hand[ki].y * h,
+              };
+              hPts.push(pt);
+              if (poly) {
+                const pr = projectOnPolyline(pt, poly);
+                if (pr.offAxisPct < hMinDist) hMinDist = pr.offAxisPct;
+              }
+            }
+          }
+          if (poly && hMinDist <= corridorPct * 1.35) hInZone = 1;
+        }
+        cachedHand = { detected: hDet, inZone: hInZone, minDist: hMinDist, pts: hPts };
+      }
+      const inferMs = Math.round(performance.now() - t0);
+
+      // Проверка якоря каждые 10 кадров
+      if (poly && anchorRef && frameCounter % 10 === 0) {
+        lastAnchorDiff = Number(checkAnchorDiff().toFixed(1));
+      }
+
+      // Отрисовка ключевых точек рук
+      if (cachedHand.pts.length > 0) {
+        ctx.fillStyle = cachedHand.inZone ? "#ef4444" : "#fb923c";
+        for (const hp of cachedHand.pts) {
+          ctx.beginPath(); ctx.arc(hp.x, hp.y, 4.5, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      let faceFound = 0;
+      let rawDepth = 0, unclampedDepth = 0, offAxisPct = 0;
+      let chinDepth = 0, noseDepth = 0;
+      let yaw = 0, pitch = 0, roll = 0;
+      let jawOpen = 0, mouthFunnel = 0, mouthPucker = 0, mouthClose = 0;
+      let openRatio = 0, mouthWidthRatio = 0;
+      let isValid = false;
+
+      if (faceRes.faceLandmarks && faceRes.faceLandmarks.length > 0) {
+        faceFound = 1;
+        const lms = faceRes.faceLandmarks[0];
+        const mapPt = (idx) => ({
+          x: (mirrored ? 1 - lms[idx].x : lms[idx].x) * w,
+          y: lms[idx].y * h,
+        });
+
+        const upperLip = mapPt(13);
+        const lowerLip = mapPt(14);
+        const leftCorner = mapPt(61);
+        const rightCorner = mapPt(291);
+        const forehead = mapPt(10);
+        const chin = mapPt(152);
+        const nose = mapPt(1);
+        const mouth = { x: (upperLip.x + lowerLip.x) / 2, y: (upperLip.y + lowerLip.y) / 2 };
+
+        const faceH = Math.max(1, Math.hypot(forehead.x - chin.x, forehead.y - chin.y));
+        const lipGap = Math.hypot(upperLip.x - lowerLip.x, upperLip.y - lowerLip.y);
+        const mouthW = Math.hypot(leftCorner.x - rightCorner.x, leftCorner.y - rightCorner.y);
+        openRatio = lipGap / faceH;
+        mouthWidthRatio = mouthW / faceH;
+
+        // Blendshapes
+        if (faceRes.faceBlendshapes && faceRes.faceBlendshapes[0]) {
+          for (const c of faceRes.faceBlendshapes[0].categories) {
+            if (c.categoryName === "jawOpen") jawOpen = c.score;
+            else if (c.categoryName === "mouthFunnel") mouthFunnel = c.score;
+            else if (c.categoryName === "mouthPucker") mouthPucker = c.score;
+            else if (c.categoryName === "mouthClose") mouthClose = c.score;
+          }
+        }
+
+        // Углы поворота головы из 4x4 матрицы трансформации
+        if (faceRes.facialTransformationMatrixes && faceRes.facialTransformationMatrixes[0]) {
+          const m = faceRes.facialTransformationMatrixes[0].data;
+          const r00 = m[0], r10 = m[4], r20 = m[8], r21 = m[9], r22 = m[10];
+          yaw = Math.atan2(-r20, Math.hypot(r21, r22)) * (180 / Math.PI);
+          pitch = Math.atan2(r21, r22) * (180 / Math.PI);
+          roll = Math.atan2(r10, r00) * (180 / Math.PI);
+        }
+
+        // Рисуем 3 контрольные точки лица: губы (красн), подбородок (голуб), нос (фиолет)
+        ctx.fillStyle = "#facc15";
+        for (const pt of [upperLip, lowerLip, leftCorner, rightCorner]) {
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 3, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = "#38bdf8";
+        ctx.beginPath(); ctx.arc(chin.x, chin.y, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#a855f7";
+        ctx.beginPath(); ctx.arc(nose.x, nose.y, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath(); ctx.arc(mouth.x, mouth.y, 5.5, 0, Math.PI * 2); ctx.fill();
+
+        if (poly) {
+          const mp = projectOnPolyline(mouth, poly);
+          const cp = projectOnPolyline(chin, poly);
+          const np = projectOnPolyline(nose, poly);
+
+          rawDepth = mp.depthPct;
+          unclampedDepth = mp.unclampedPct;
+          offAxisPct = mp.offAxisPct;
+          chinDepth = cp.depthPct;
+          noseDepth = np.depthPct;
+
+          prevSmoothDepth = smoothDepth;
+          smoothDepth = emaAlpha * rawDepth + (1 - emaAlpha) * smoothDepth;
+
+          const inCorridor = offAxisPct <= corridorPct;
+          isValid = inCorridor && cachedHand.inZone === 0;
+
+          ctx.strokeStyle = isValid ? "#22c55e" : "#f59e0b";
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(mouth.x, mouth.y); ctx.lineTo(mp.proj.x, mp.proj.y); ctx.stroke();
+          ctx.fillStyle = isValid ? "#22c55e" : "#f59e0b";
+          ctx.beginPath(); ctx.arc(mp.proj.x, mp.proj.y, 6, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      const vel = ((smoothDepth - prevSmoothDepth) / dt) * 1000;
+      const zoneIdx = getZoneIndex(smoothDepth);
+      const depthMm = (smoothDepth / 100) * toyLengthMm;
+
+      // Повторения и удержание (>= 90%) + звуковые сигналы зон
+      if (poly && isValid) {
+        if (zoneIdx > lastZoneIdx && zoneIdx >= 2) {
+          beep(440 + zoneIdx * 150, 0.045);
+        }
+        lastZoneIdx = zoneIdx;
+
+        if (!repPhaseDown && smoothDepth >= 75) repPhaseDown = true;
+        else if (repPhaseDown && smoothDepth <= 30) {
+          repPhaseDown = false;
+          liveReps++;
+        }
+
+        if (smoothDepth >= 90) {
+          holdMs += dt;
+          if (now - lastHoldBeepTs >= 1000) {
+            beep(960, 0.04);
+            lastHoldBeepTs = now;
+          }
+        }
+      }
+
+      // Индикация рамки и HUD
+      els.stage.classList.remove("state-ok", "state-warn", "state-bad");
+      if (!faceFound || cachedHand.inZone) els.stage.classList.add("state-bad");
+      else if (poly && !isValid) els.stage.classList.add("state-warn");
+      else if (poly && isValid) els.stage.classList.add("state-ok");
+
+      els.mDepth.textContent = poly ? `${Math.round(smoothDepth)}%` : "--%";
+      els.mMm.textContent = poly ? `${Math.round(depthMm)} мм` : "-- мм";
+      els.mZone.textContent = poly ? `Z${zoneIdx + 1} · ${liveReps}` : "--";
+      els.mHold.textContent = `Удерж: ${(holdMs / 1000).toFixed(1)}с`;
+      els.mYaw.textContent = faceFound ? `${Math.round(yaw)}°` : "--°";
+      els.mMouth.textContent = faceFound ? `J:${jawOpen.toFixed(2)} R:${Math.round(openRatio * 100)}` : "нет лица";
+      els.mHand.textContent = !handEnabled ? "Рука: выкл" : (cachedHand.inZone ? "РУКА В ЗОНЕ!" : (cachedHand.detected ? `Рука: ${Math.round(cachedHand.minDist)}%` : "Рука: нет"));
+
+      history.push({ d: poly ? smoothDepth : 0, ok: isValid, face: faceFound, hand: cachedHand.inZone });
+      if (history.length > MAX_HIST) history.shift();
+      drawSpark();
+
+      // FPS
+      fpsFrames++;
+      if (now - fpsWindowStart >= 500) {
+        els.mFps.textContent = String(Math.round((fpsFrames * 1000) / (now - fpsWindowStart)));
+        fpsFrames = 0;
+        fpsWindowStart = now;
+      }
+
+      // Запись текущего теста
+      if (recActive) {
+        const elapsed = now - recStartTs;
+        if (poly && faceFound) {
+          recZoneMs[zoneIdx] += dt;
+          if (!recRepDown && smoothDepth >= 75) recRepDown = true;
+          else if (recRepDown && smoothDepth <= 30) {
+            recRepDown = false;
+            recReps++;
+          }
+        }
+
+        recFrames.push({
+          t: Math.round(elapsed),
+          dt: Math.round(dt),
+          inf: inferMs,
+          f: faceFound,
+          r: Number(rawDepth.toFixed(1)),
+          e: Number(smoothDepth.toFixed(1)),
+          u: Number(unclampedDepth.toFixed(1)),
+          mm: Math.round(depthMm),
+          v: Math.round(vel),
+          z: zoneIdx,
+          o: Number(offAxisPct.toFixed(1)),
+          cd: Number(chinDepth.toFixed(1)),
+          nd: Number(noseDepth.toFixed(1)),
+          y: Number(yaw.toFixed(1)),
+          p: Number(pitch.toFixed(1)),
+          rl: Number(roll.toFixed(1)),
+          j: Number(jawOpen.toFixed(3)),
+          mf: Number(mouthFunnel.toFixed(3)),
+          mp: Number(mouthPucker.toFixed(3)),
+          mc: Number(mouthClose.toFixed(3)),
+          mr: Number(openRatio.toFixed(3)),
+          mw: Number(mouthWidthRatio.toFixed(3)),
+          hd: cachedHand.detected,
+          hz: cachedHand.inZone,
+          ho: cachedHand.minDist < 999 ? Number(cachedHand.minDist.toFixed(1)) : -1,
+          anc: lastAnchorDiff,
+        });
+
+        if (recTargetMs > 0) {
+          const left = Math.max(0, (recTargetMs - elapsed) / 1000);
+          els.recBadge.textContent = `REC ${recPreset} · ${left.toFixed(1)}с`;
+          if (elapsed >= recTargetMs) finishTest();
+        } else {
+          els.recBadge.textContent = `REC ${recPreset} · ${(elapsed / 1000).toFixed(1)}с`;
+        }
+      }
+    }
+
+    loadSavedState();
+  </script>
+</body>
+</html>
