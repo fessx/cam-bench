@@ -138,6 +138,14 @@
           <canvas id="videoStudioCanvas"></canvas>
         </div>
 
+        <!-- 4 named point buttons -->
+        <div class="row" id="ptButtonsRow">
+          <button class="btn" id="btnPt0" data-pt="0" style="font-size:11px; padding:8px 4px; border-color:#38bdf8;">🔵 Головка</button>
+          <button class="btn" id="btnPt1" data-pt="1" style="font-size:11px; padding:8px 4px; border-color:#facc15;">🟡 Ствол</button>
+          <button class="btn" id="btnPt2" data-pt="2" style="font-size:11px; padding:8px 4px; border-color:#fb923c;">🟠 Горло</button>
+          <button class="btn" id="btnPt3" data-pt="3" style="font-size:11px; padding:8px 4px; border-color:#22c55e;">🟢 По яйца</button>
+        </div>
+
         <!-- Timeline scrubber + Keyframe chips -->
         <div class="field" style="gap:6px;">
           <div class="row" style="justify-content:space-between;">
@@ -152,11 +160,11 @@
         </div>
 
         <div id="extractStatus" style="font-size:11px; color:var(--muted); text-align:center;">
-          Загрузи видео и жми «⚡ Снять ритм» (Авто) — или ставь 2–5 точек по длине на разных моментах и жми «✓ Кадр».
+          Загрузи видео, отметь 4 точки (Головка → Ствол → Горло → По яйца) в нужных местах ролика и жми «⚡ Снять ритм».
         </div>
 
         <div class="row">
-          <button class="btn" id="btnSaveKf" style="font-size:11px; padding:9px 6px;">✓ Кадр (0/5)</button>
+          <button class="btn" id="btnSaveKf" style="font-size:11px; padding:9px 6px;">✓ Кадр (0/4)</button>
           <button class="btn" id="btnClearVidPts" style="font-size:11px; padding:9px 6px;">Сброс</button>
           <button class="btn pink" id="btnExtractVid" style="font-size:12px; padding:9px 6px;">⚡ Снять ритм</button>
         </div>
