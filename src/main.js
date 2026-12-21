@@ -37,7 +37,7 @@ const els = {
   videoFileInput: $("videoFileInput"), funscriptFileInput: $("funscriptFileInput"),
   videoStudioCanvas: $("videoStudioCanvas"), extractStatus: $("extractStatus"),
   vidScrub: $("vidScrub"), vidTimeLbl: $("vidTimeLbl"), kfInterpSel: $("kfInterpSel"), kfList: $("kfList"),
-  btnPt0: $("btnPt0"), btnPt1: $("btnPt1"), btnPt2: $("btnPt2"), btnPt3: $("btnPt3"),
+  btnPt0: $("btnPt0"), btnPt1: $("btnPt1"), btnPt2: $("btnPt2"), btnPt3: $("btnPt3"), clipLenSel: $("clipLenSel"),
   btnSaveKf: $("btnSaveKf"), btnClearVidPts: $("btnClearVidPts"), btnExtractVid: $("btnExtractVid"), btnInvertTrack: $("btnInvertTrack"),
   btnPreviewOverlay: $("btnPreviewOverlay"), btnVidMute: $("btnVidMute"), btnExportOverlayVid: $("btnExportOverlayVid"), btnExportFunscript: $("btnExportFunscript"),
   btnLaunchPlay: $("btnLaunchPlay"),
@@ -561,17 +561,21 @@ els.btnExtractVid.addEventListener("click", async () => {
   els.btnExtractVid.disabled = true;
   try {
     const fileName = (els.videoFileInput.files[0]?.name || "Видео").replace(/\.[^.]+$/, "");
+    const maxDur = Number(els.clipLenSel.value);
+    const startSec = maxDur > 0 && maxDur <= 60 ? (els.challengeVideo.currentTime || 0) : 0;
     const track = await videoExtractor.extract(els.challengeVideo, vidKeyframes, {
+      startSec,
+      maxDurationSec: maxDur,
       interpMode: els.kfInterpSel.value,
       name: fileName,
-      onProgress: (pct, cur, tot) => { els.extractStatus.textContent = `Анализ видео (${vidKeyframes.length ? "Keyframes" : "Авто"}): ${pct}% (${cur}/${tot})...`; },
+      onProgress: (pct, cur, tot) => { els.extractStatus.textContent = `Анализ (${vidKeyframes.length ? "4 точки" : "Авто"}): ${pct}% (${cur}/${tot})...`; },
     });
     tracks = saveChallengeTrack(track);
     modes.video_challenge.setTrack(track);
     renderTrackList();
-    els.extractStatus.textContent = `Ритм снят [${track.modeUsed}]! «${track.name}» (${track.durationSec}с, лицо ${track.detectedPct}%). Жми «▶ Смотреть весь ролик»!`;
-    els.challengeVideo.currentTime = 0;
-    els.vidScrub.value = "0";
+    els.extractStatus.textContent = `Ритм снят [${track.modeUsed}]! ${track.durationSec}с (лицо ${track.detectedPct}%). Жми «▶ Смотреть весь ролик»!`;
+    els.challengeVideo.currentTime = track.startSec || 0;
+    els.vidScrub.value = String(track.startSec || 0);
     await new Promise((r) => { els.challengeVideo.onseeked = () => r(); });
     studioRenderer.drawFrame(els.challengeVideo, track, [], track.name);
     showToast("Ритм успешно снят!");
@@ -603,8 +607,10 @@ els.btnPreviewOverlay.addEventListener("click", async () => {
   previewOverlayActive = true;
   els.btnPreviewOverlay.classList.add("active");
   els.btnPreviewOverlay.textContent = "⏸ Пауза";
-  if (els.challengeVideo.ended || els.challengeVideo.currentTime >= (els.challengeVideo.duration || 1) - 0.2) {
-    els.challengeVideo.currentTime = 0;
+  const trStart = modes.video_challenge.track.startSec || 0;
+  const trEnd = trStart + (modes.video_challenge.track.durationSec || els.challengeVideo.duration || 1);
+  if (els.challengeVideo.ended || els.challengeVideo.currentTime < trStart || els.challengeVideo.currentTime >= trEnd - 0.2) {
+    els.challengeVideo.currentTime = trStart;
   }
   els.challengeVideo.loop = false;
   await els.challengeVideo.play().catch(() => {});
