@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles/app.css" />
+  <link rel="stylesheet" href="./styles/app.css?v=4" />
   <title>DT Trainer</title>
 </head>
 <body>
@@ -164,9 +164,15 @@
         </div>
 
         <div class="row">
-          <button class="btn" id="btnSaveKf" style="font-size:11px; padding:9px 6px;">✓ Кадр (0/4)</button>
-          <button class="btn" id="btnClearVidPts" style="font-size:11px; padding:9px 6px;">Сброс</button>
-          <button class="btn pink" id="btnExtractVid" style="font-size:12px; padding:9px 6px;">⚡ Снять ритм</button>
+          <select id="clipLenSel" style="flex:0.9; padding:8px 6px; font-size:11px; background:var(--panel2); color:var(--text); border:1px solid var(--border); border-radius:10px;">
+            <option value="30" selected>Анализ: 30с отсюда</option>
+            <option value="60">Анализ: 60с отсюда</option>
+            <option value="180">Анализ: 3 мин</option>
+            <option value="0">Анализ: Всё видео</option>
+          </select>
+          <button class="btn" id="btnSaveKf" style="flex:0.75; font-size:11px; padding:9px 4px;">✓ Кадр (0/4)</button>
+          <button class="btn" id="btnClearVidPts" style="flex:0.55; font-size:11px; padding:9px 4px;">Сброс</button>
+          <button class="btn pink" id="btnExtractVid" style="flex:0.9; font-size:12px; padding:9px 4px;">⚡ Снять</button>
         </div>
 
         <div class="section-lbl" style="margin-top:2px;">Шаг 2 · Онлайн-просмотр всего ролика с волной и выгрузка</div>
@@ -308,6 +314,6 @@
     </nav>
   </div>
 
-  <script type="module" src="./src/main.js"></script>
+  <script type="module" src="./src/main.js?v=4"></script>
 </body>
 </html>
