@@ -1,0 +1,10 @@
+{
+  "name": "Deepthroat Trainer",
+  "short_name": "DT Trainer",
+  "description": "Modular DIY training app with sensor fusion, rhythm wave, holds, and video challenges",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#090b10",
+  "theme_color": "#090b10",
+  "orientation": "portrait"
+}
