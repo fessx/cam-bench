@@ -7,6 +7,7 @@ import { DeepHoldMode } from "./modes/DeepHoldMode.js";
 import { PhaseAltMode } from "./modes/PhaseAltMode.js";
 import { VideoChallengeMode } from "./modes/VideoChallengeMode.js";
 import { VideoExtractor } from "./tools/VideoExtractor.js";
+import { VideoOverlayRenderer } from "./tools/VideoOverlayRenderer.js";
 import { MockDepthProvider } from "./providers/MockDepthProvider.js";
 import { BleBaseProvider } from "./providers/BleBaseProvider.js";
 import { CameraProvider } from "./providers/CameraProvider.js";
@@ -19,54 +20,54 @@ import { WaveCanvas } from "./ui/WaveCanvas.js";
 const $ = (id) => document.getElementById(id);
 
 const els = {
-  mDepth: $("mDepth"), mMm: $("mMm"),
-  mAcc: $("mAcc"), mReps: $("mReps"),
-  mCombo: $("mCombo"), mHold: $("mHold"),
-  mForce: $("mForce"), mSource: $("mSource"),
-  stage: $("stage"),
-  waveCanvas: $("waveCanvas"),
-  cueMain: $("cueMain"), cueSub: $("cueSub"),
-  livesBar: $("livesBar"),
-  pillBase: $("pillBase"), pillCam: $("pillCam"), pillLock: $("pillLock"),
-  pipWrap: $("pipWrap"), camVideo: $("camVideo"), camPreview: $("camPreview"), challengeVideo: $("challengeVideo"),
-  mockBar: $("mockBar"), mockRange: $("mockRange"), btnMockAuto: $("btnMockAuto"), btnMockCheat: $("btnMockCheat"),
-  modeSel: $("modeSel"), sourceSel: $("sourceSel"), btnPlay: $("btnPlay"), btnSettings: $("btnSettings"),
-  btnVideoLab: $("btnVideoLab"), btnAudit: $("btnAudit"),
-  drawerSettings: $("drawerSettings"), btnCloseSettings: $("btnCloseSettings"),
-  drawerVideo: $("drawerVideo"), btnCloseVideo: $("btnCloseVideo"),
-  drawerAudit: $("drawerAudit"), btnCloseAudit: $("btnCloseAudit"),
-  bpmRange: $("bpmRange"), bpmVal: $("bpmVal"),
-  diffSel: $("diffSel"), livesSel: $("livesSel"), toyLenInput: $("toyLenInput"),
+  toast: $("toast"),
+  camVideo: $("camVideo"), challengeVideo: $("challengeVideo"),
+  tabbar: $("tabbar"),
+  scrHome: $("scrHome"), scrSetup: $("scrSetup"), scrPlay: $("scrPlay"), scrDevices: $("scrDevices"), scrAudit: $("scrAudit"),
+  // Home
+  chipSource: $("chipSource"), chipBase: $("chipBase"), chipCam: $("chipCam"), chipLock: $("chipLock"),
+  tagWaveBpm: $("tagWaveBpm"), homeRecords: $("homeRecords"),
+  // Setup
+  btnSetupBack: $("btnSetupBack"), setupTitle: $("setupTitle"), setupDescBox: $("setupDescBox"),
+  setupStandardParams: $("setupStandardParams"), fieldBpm: $("fieldBpm"),
+  bpmRange: $("bpmRange"), bpmVal: $("bpmVal"), diffSel: $("diffSel"), livesSel: $("livesSel"),
   btnSound: $("btnSound"), btnTts: $("btnTts"),
+  setupVideoStudio: $("setupVideoStudio"), trackSel: $("trackSel"),
+  videoFileInput: $("videoFileInput"), funscriptFileInput: $("funscriptFileInput"),
+  videoStudioCanvas: $("videoStudioCanvas"), extractStatus: $("extractStatus"),
+  btnClearVidPts: $("btnClearVidPts"), btnExtractVid: $("btnExtractVid"),
+  btnPreviewOverlay: $("btnPreviewOverlay"), btnExportOverlayVid: $("btnExportOverlayVid"), btnExportFunscript: $("btnExportFunscript"),
+  btnLaunchPlay: $("btnLaunchPlay"),
+  // Play
+  mDepth: $("mDepth"), mAcc: $("mAcc"), mReps: $("mReps"), mHold: $("mHold"),
+  playStage: $("playStage"), waveCanvas: $("waveCanvas"), playVideoCanvas: $("playVideoCanvas"),
+  cueMain: $("cueMain"), cueSub: $("cueSub"), livesBar: $("livesBar"),
+  mockBar: $("mockBar"), mockRange: $("mockRange"), btnMockAuto: $("btnMockAuto"), btnMockCheat: $("btnMockCheat"),
+  btnStopPlay: $("btnStopPlay"),
+  // Devices
+  sourceSel: $("sourceSel"), toyLenInput: $("toyLenInput"),
   btnConnectBase: $("btnConnectBase"), btnTareBase: $("btnTareBase"),
   btnConnectCam: $("btnConnectCam"), btnCaptureFaceRef: $("btnCaptureFaceRef"),
   btnConnectLock: $("btnConnectLock"),
-  chasterToken: $("chasterToken"), chasterLockId: $("chasterLockId"), chasterPenSec: $("chasterPenSec"),
-  auditEndpoint: $("auditEndpoint"),
-  recordsBox: $("recordsBox"),
-  // Video Lab
-  videoFileInput: $("videoFileInput"), funscriptFileInput: $("funscriptFileInput"),
-  videoCalCanvas: $("videoCalCanvas"), btnClearVidPts: $("btnClearVidPts"),
-  btnExtractVid: $("btnExtractVid"), btnExportFunscript: $("btnExportFunscript"),
-  extractStatus: $("extractStatus"), trackSel: $("trackSel"),
-  // Audit Drawer
-  auditGrid: $("auditGrid"), auditSummary: $("auditSummary"),
+  chasterToken: $("chasterToken"), chasterLockId: $("chasterLockId"), chasterPenSec: $("chasterPenSec"), auditEndpoint: $("auditEndpoint"),
+  // Records & Audit
+  recordsBox: $("recordsBox"), auditSummary: $("auditSummary"), auditGrid: $("auditGrid"),
   btnRunRemoteAudit: $("btnRunRemoteAudit"), btnExportAudit: $("btnExportAudit"),
-  toast: $("toast"),
 };
 
 let settings = loadSettings();
 let tracks = loadChallengeTracks();
 let activeVideoUrl = null;
 let vidCalPoints = [];
+let previewOverlayActive = false;
 let lastSessionSummary = null;
 let lastTargetDepth = 20;
 let lastBeatIdx = -1;
 
-// Instantiate modules
+// Modules
 const mockProvider = new MockDepthProvider();
 const bleBaseProvider = new BleBaseProvider();
-const cameraProvider = new CameraProvider({ videoEl: els.camVideo, previewCanvasEl: els.camPreview });
+const cameraProvider = new CameraProvider({ videoEl: els.camVideo, previewCanvasEl: null });
 const fusion = new SensorFusion({ mockProvider, bleBaseProvider, cameraProvider });
 const antiCheat = new AntiCheat({ auditFramesPerSession: settings.auditFramesPerSession });
 const audio = new AudioCoach();
@@ -74,6 +75,8 @@ const lockBox = new BleLockBoxAdapter();
 const chaster = new ChasterAdapter();
 const mediaAudit = new MediaAuditAdapter();
 const waveCanvas = new WaveCanvas(els.waveCanvas);
+const studioRenderer = new VideoOverlayRenderer(els.videoStudioCanvas);
+const playVideoRenderer = new VideoOverlayRenderer(els.playVideoCanvas);
 const videoExtractor = new VideoExtractor({ getFaceLandmarker: () => cameraProvider.ensureModels() });
 
 const modes = {
@@ -82,16 +85,70 @@ const modes = {
   phase_alt: new PhaseAltMode(),
   video_challenge: new VideoChallengeMode(tracks[0] || null),
 };
+const MODE_META = {
+  rhythm_wave: { title: "🌊 Ритм-волна", desc: "Следуй курсором внутри голубого коридора под звуковой метроном. Темп плавно растёт от стартового BPM." },
+  deep_hold: { title: "⏱ Задержка у базы", desc: "5 раундов прогрессивного удержания у основания (3→5→7→10→12с) с чёткими паузами на вдох." },
+  phase_alt: { title: "🔁 Чередование фаз", desc: "6 циклов: 3 быстрых прохода до середины (55%), затем глубокий заглот до основания с удержанием." },
+  video_challenge: { title: "🎬 Видео-челлендж", desc: "Загрузи локальное видео (никуда не отправляется), сними с него ритм, наложи волну прямо поверх видео или сыграй в синхрон." },
+};
+let selectedModeId = "rhythm_wave";
 let activeMode = modes.rhythm_wave;
 
-function showToast(msg, ms = 2600) {
+function showToast(msg, ms = 2800) {
   els.toast.textContent = msg;
   els.toast.classList.add("show");
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => els.toast.classList.remove("show"), ms);
 }
 
-function applySettingsToModules() {
+// --- Screen Navigation ---
+function showScreen(screenId) {
+  [els.scrHome, els.scrSetup, els.scrPlay, els.scrDevices, els.scrAudit].forEach((s) => {
+    s.classList.toggle("active", s.id === screenId);
+  });
+  const hideTabs = screenId === "scrPlay" || screenId === "scrSetup";
+  els.tabbar.classList.toggle("hidden", hideTabs);
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.tab === screenId);
+  });
+  if (screenId === "scrPlay") setTimeout(() => waveCanvas.resize(), 30);
+  if (screenId === "scrAudit") renderAuditTab();
+  if (screenId === "scrHome") renderRecords();
+}
+
+document.querySelectorAll(".tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    stopStudioPreview();
+    showScreen(btn.dataset.tab);
+  });
+});
+
+document.querySelectorAll(".mode-card").forEach((card) => {
+  card.addEventListener("click", () => openModeSetup(card.dataset.mode));
+});
+
+els.chipSource.addEventListener("click", () => showScreen("scrDevices"));
+els.btnSetupBack.addEventListener("click", () => {
+  stopStudioPreview();
+  showScreen("scrHome");
+});
+
+function openModeSetup(modeId) {
+  selectedModeId = modeId;
+  activeMode = modes[modeId] || modes.rhythm_wave;
+  const meta = MODE_META[modeId] || MODE_META.rhythm_wave;
+  els.setupTitle.textContent = meta.title;
+  els.setupDescBox.textContent = meta.desc;
+  els.fieldBpm.style.display = modeId === "rhythm_wave" ? "flex" : "none";
+  els.setupVideoStudio.style.display = modeId === "video_challenge" ? "flex" : "none";
+  if (modeId === "video_challenge") {
+    renderTrackList();
+    if (activeVideoUrl) studioRenderer.drawFrame(els.challengeVideo, modes.video_challenge.track, vidCalPoints);
+  }
+  showScreen("scrSetup");
+}
+
+function applySettings() {
   fusion.setMode(settings.sourceMode);
   fusion.setToyLengthMm(settings.toyLengthMm);
   audio.soundOn = settings.soundOn;
@@ -100,25 +157,25 @@ function applySettingsToModules() {
   mediaAudit.setEndpoint(settings.auditEndpoint);
   cameraProvider.setCalibration(settings.calPoints, settings.faceHRef);
 
-  const tolMap = { easy: 24, normal: 18, hard: 12 };
-  const tol = tolMap[settings.difficulty] || 18;
+  const tol = { easy: 24, normal: 18, hard: 12 }[settings.difficulty] || 18;
   modes.rhythm_wave.bpm = settings.bpm;
   modes.rhythm_wave.tolerance = tol;
   modes.deep_hold.tolerance = tol;
   modes.phase_alt.tolerance = tol;
   modes.video_challenge.tolerance = tol + 4;
 
-  els.mockBar.classList.toggle("show", settings.sourceMode === "mock");
+  const srcNames = { mock: "Эмулятор", hybrid: "Гибрид", ble: "База BLE", camera: "Камера" };
+  els.chipSource.textContent = `Источник: ${srcNames[settings.sourceMode] || settings.sourceMode}`;
+  els.tagWaveBpm.textContent = `${settings.bpm} BPM`;
   els.sourceSel.value = settings.sourceMode;
   els.bpmRange.value = String(settings.bpm);
   els.bpmVal.textContent = `${settings.bpm} BPM`;
   els.diffSel.value = settings.difficulty;
   els.livesSel.value = String(settings.maxLives);
   els.toyLenInput.value = String(settings.toyLengthMm);
-  els.btnSound.textContent = settings.soundOn ? "Звук: Вкл" : "Звук: Выкл";
   els.btnSound.classList.toggle("active", settings.soundOn);
-  els.btnTts.textContent = settings.ttsOn ? "Голос (TTS): Вкл" : "Голос (TTS): Выкл";
   els.btnTts.classList.toggle("active", settings.ttsOn);
+  els.mockBar.classList.toggle("show", settings.sourceMode === "mock");
   els.chasterToken.value = settings.chasterToken;
   els.chasterLockId.value = settings.chasterLockId;
   els.chasterPenSec.value = String(settings.chasterPenaltySec);
@@ -135,7 +192,11 @@ function renderLives() {
 
 function renderRecords() {
   const rec = loadRecords();
-  els.recordsBox.textContent = `Рекорды: серия ${rec.bestStreak} · удержание ${rec.bestHoldSec}с · точность ${rec.bestAccuracy}% · всего повт: ${rec.totalReps}`;
+  const txt = rec.sessions && rec.sessions.length
+    ? `Сессий: ${rec.sessions.length} · Лучшая серия: ${rec.bestStreak} · Макс. удержание: ${rec.bestHoldSec}с · Точность: ${rec.bestAccuracy}% · Всего повт: ${rec.totalReps}`
+    : "Пока нет завершённых сессий — выбери режим выше и попробуй!";
+  els.homeRecords.textContent = txt;
+  els.recordsBox.textContent = txt;
 }
 
 function renderTrackList() {
@@ -147,6 +208,22 @@ function renderTrackList() {
     opt.textContent = `${tr.name} (${tr.durationSec}с)`;
     els.trackSel.appendChild(opt);
   }
+  if (modes.video_challenge.track) els.trackSel.value = modes.video_challenge.track.id;
+}
+
+function renderAuditTab() {
+  renderRecords();
+  const snaps = mediaAudit.lastSnapshots;
+  els.auditSummary.textContent = snaps.length
+    ? `Снято ${snaps.length} случайных кадров за последнюю сессию (хранятся только локально).`
+    : "Кадров пока нет (включите камеру в «Устройства» и проведите сессию).";
+  els.auditGrid.innerHTML = "";
+  for (const s of snaps) {
+    const card = document.createElement("div");
+    card.className = "audit-card";
+    card.innerHTML = `<img src="${s.dataUrl}" alt="Audit" /><div class="meta">D:${s.depthPct}% ${s.reasons.length ? "· " + s.reasons[0] : "· OK"}</div>`;
+    els.auditGrid.appendChild(card);
+  }
 }
 
 async function handlePenalty(ev) {
@@ -154,116 +231,71 @@ async function handlePenalty(ev) {
   audio.speak("Штраф!");
   renderLives();
   const actions = [];
-
   if (lockBox.connected) {
-    try {
-      await lockBox.addPenaltySeconds(settings.lockBoxPenaltySec);
-      actions.push(`LockBox +${Math.round(settings.lockBoxPenaltySec / 60)}м`);
-    } catch (_) {}
+    try { await lockBox.addPenaltySeconds(settings.lockBoxPenaltySec); actions.push(`LockBox +${Math.round(settings.lockBoxPenaltySec / 60)}м`); } catch (_) {}
   }
   if (chaster.isConfigured()) {
-    try {
-      await chaster.updateTime(settings.chasterPenaltySec);
-      actions.push(`Chaster +${Math.round(settings.chasterPenaltySec / 60)}м`);
-    } catch (e) {
-      actions.push("Chaster ошибка");
-    }
+    try { await chaster.updateTime(settings.chasterPenaltySec); actions.push(`Chaster +${Math.round(settings.chasterPenaltySec / 60)}м`); } catch (_) { actions.push("Chaster ошибка"); }
   }
-  const extra = actions.length ? ` (${actions.join(", ")})` : "";
-  showToast(`ШТРАФ #${ev.penaltyNumber}: ${ev.reason}${extra}`, 3500);
+  showToast(`ШТРАФ #${ev.penaltyNumber}: ${ev.reason}${actions.length ? " (" + actions.join(", ") + ")" : ""}`, 3500);
 }
 
 const engine = new SessionEngine({
   onPenalty: handlePenalty,
-  onCueChange: (target) => {
-    if (target.tts) audio.speak(target.tts);
-  },
-  onHoldTick: (sec) => {
-    audio.holdTick(sec);
-  },
-  onRep: () => {
-    audio.repChime();
-  },
+  onCueChange: (target) => { if (target.tts) audio.speak(target.tts); },
+  onHoldTick: (sec) => audio.holdTick(sec),
+  onRep: () => audio.repChime(),
   onFinish: (summary) => {
     lastSessionSummary = summary;
     saveSessionRecord(summary);
-    renderRecords();
     mediaAudit.setSnapshots(antiCheat.auditSnapshots);
-    els.btnAudit.textContent = `Аудит (${antiCheat.auditSnapshots.length})`;
-    els.btnPlay.textContent = "▶ Старт";
-    els.btnPlay.classList.remove("danger");
-    els.btnPlay.classList.add("primary");
     if (!els.challengeVideo.paused) els.challengeVideo.pause();
-    showToast(`Финиш! Точность ${summary.accuracyPct}% · Повт: ${summary.reps} · Штрафы: ${summary.penalties}`, 4000);
+    showToast(`Готово! Точность ${summary.accuracyPct}% · Повт: ${summary.reps} · Штрафы: ${summary.penalties}`, 4000);
+    showScreen("scrHome");
   },
 });
 
-// BLE status indicators
+// BLE status
 bleBaseProvider.onStatusChange = (on) => {
-  els.pillBase.classList.toggle("on", on);
-  els.pillBase.textContent = on ? "База: BLE OK" : "База: нет";
+  els.chipBase.classList.toggle("on", on);
+  els.chipBase.textContent = on ? "База BLE: OK" : "База BLE: нет";
   els.btnTareBase.disabled = !on;
 };
 lockBox.onStatusChange = (on) => {
-  els.pillLock.classList.toggle("on", on);
-  els.pillLock.textContent = on ? "LockBox: OK" : "LockBox: нет";
+  els.chipLock.classList.toggle("on", on);
+  els.chipLock.textContent = on ? "LockBox: OK" : "LockBox: нет";
 };
 
-// --- Event Listeners ---
-els.modeSel.addEventListener("change", () => {
-  activeMode = modes[els.modeSel.value] || modes.rhythm_wave;
-  updatePipVisibility();
-});
-
-els.sourceSel.addEventListener("change", async () => {
-  settings.sourceMode = els.sourceSel.value;
-  saveSettings(settings);
-  applySettingsToModules();
-  if ((settings.sourceMode === "camera" || settings.sourceMode === "hybrid") && !cameraProvider.active) {
-    try {
-      showToast("Запуск камеры и MediaPipe...");
-      await cameraProvider.start("user");
-      els.pillCam.classList.add("on");
-      els.pillCam.textContent = "Камера: OK";
-    } catch (e) {
-      showToast("Ошибка камеры: " + e.message, 3500);
-    }
-  }
-  updatePipVisibility();
-});
-
-function updatePipVisibility() {
-  const showChallengeVid = els.modeSel.value === "video_challenge" && !!activeVideoUrl;
-  const showCam = !showChallengeVid && cameraProvider.active;
-  els.challengeVideo.style.display = showChallengeVid ? "block" : "none";
-  els.camPreview.style.display = showCam ? "block" : "none";
-  els.pipWrap.classList.toggle("show", showChallengeVid || showCam);
-}
-
-els.btnPlay.addEventListener("click", () => {
+// --- Launch / Stop Play ---
+els.btnLaunchPlay.addEventListener("click", () => {
+  stopStudioPreview();
   audio.unlock();
-  if (engine.active) {
-    engine.stop();
-    return;
-  }
-  applySettingsToModules();
+  applySettings();
   antiCheat.reset(settings.auditFramesPerSession);
   waveCanvas.reset();
   lastBeatIdx = -1;
+
+  const useVideoCanvas = selectedModeId === "video_challenge" && !!activeVideoUrl;
+  els.waveCanvas.style.display = useVideoCanvas ? "none" : "block";
+  els.playVideoCanvas.style.display = useVideoCanvas ? "block" : "none";
+
+  showScreen("scrPlay");
   engine.start(activeMode, { maxLives: settings.maxLives });
   renderLives();
-  els.btnPlay.textContent = "■ Стоп";
-  els.btnPlay.classList.remove("primary");
-  els.btnPlay.classList.add("danger");
 
-  if (els.modeSel.value === "video_challenge" && activeVideoUrl) {
+  if (useVideoCanvas) {
     els.challengeVideo.currentTime = 0;
     els.challengeVideo.play().catch(() => {});
   }
   audio.tone(780, 0.08);
 });
 
-// Mock controls
+els.btnStopPlay.addEventListener("click", () => {
+  if (engine.active) engine.stop();
+  else showScreen("scrHome");
+});
+
+// Mock bar
 els.mockRange.addEventListener("input", () => {
   mockProvider.setAutoFollow(false);
   els.btnMockAuto.classList.remove("active");
@@ -278,52 +310,26 @@ els.btnMockCheat.addEventListener("pointerdown", () => mockProvider.triggerMockC
 els.btnMockCheat.addEventListener("pointerup", () => mockProvider.triggerMockCheat(false));
 els.btnMockCheat.addEventListener("pointerleave", () => mockProvider.triggerMockCheat(false));
 
-// Drawers
-function bindDrawer(openBtn, drawer, closeBtn, onOpen) {
-  openBtn.addEventListener("click", () => {
-    if (onOpen) onOpen();
-    drawer.classList.add("open");
-  });
-  closeBtn.addEventListener("click", () => drawer.classList.remove("open"));
-  drawer.addEventListener("click", (e) => {
-    if (e.target === drawer) drawer.classList.remove("open");
-  });
-}
-bindDrawer(els.btnSettings, els.drawerSettings, els.btnCloseSettings, renderRecords);
-bindDrawer(els.btnVideoLab, els.drawerVideo, els.btnCloseVideo, renderTrackList);
-bindDrawer(els.btnAudit, els.drawerAudit, els.btnCloseAudit, renderAuditDrawer);
-
-// Settings inputs
-els.bpmRange.addEventListener("input", () => {
-  settings.bpm = Number(els.bpmRange.value);
+// Settings bindings
+els.bpmRange.addEventListener("input", () => { settings.bpm = Number(els.bpmRange.value); saveSettings(settings); applySettings(); });
+els.diffSel.addEventListener("change", () => { settings.difficulty = els.diffSel.value; saveSettings(settings); applySettings(); });
+els.livesSel.addEventListener("change", () => { settings.maxLives = Number(els.livesSel.value); saveSettings(settings); });
+els.btnSound.addEventListener("click", () => { audio.unlock(); settings.soundOn = !settings.soundOn; saveSettings(settings); applySettings(); });
+els.btnTts.addEventListener("click", () => { settings.ttsOn = !settings.ttsOn; saveSettings(settings); applySettings(); });
+els.sourceSel.addEventListener("change", async () => {
+  settings.sourceMode = els.sourceSel.value;
   saveSettings(settings);
-  applySettingsToModules();
+  applySettings();
+  if ((settings.sourceMode === "camera" || settings.sourceMode === "hybrid") && !cameraProvider.active) {
+    try {
+      showToast("Запуск камеры...");
+      await cameraProvider.start("user");
+      els.chipCam.classList.add("on");
+      els.chipCam.textContent = "Камера: OK";
+    } catch (e) { showToast("Ошибка камеры: " + e.message, 3500); }
+  }
 });
-els.diffSel.addEventListener("change", () => {
-  settings.difficulty = els.diffSel.value;
-  saveSettings(settings);
-  applySettingsToModules();
-});
-els.livesSel.addEventListener("change", () => {
-  settings.maxLives = Number(els.livesSel.value);
-  saveSettings(settings);
-});
-els.toyLenInput.addEventListener("change", () => {
-  settings.toyLengthMm = Math.max(50, Math.min(400, Number(els.toyLenInput.value) || 160));
-  saveSettings(settings);
-  applySettingsToModules();
-});
-els.btnSound.addEventListener("click", () => {
-  audio.unlock();
-  settings.soundOn = !settings.soundOn;
-  saveSettings(settings);
-  applySettingsToModules();
-});
-els.btnTts.addEventListener("click", () => {
-  settings.ttsOn = !settings.ttsOn;
-  saveSettings(settings);
-  applySettingsToModules();
-});
+els.toyLenInput.addEventListener("change", () => { settings.toyLengthMm = Math.max(50, Math.min(400, Number(els.toyLenInput.value) || 160)); saveSettings(settings); applySettings(); });
 [els.chasterToken, els.chasterLockId, els.chasterPenSec, els.auditEndpoint].forEach((inp) => {
   inp.addEventListener("change", () => {
     settings.chasterToken = els.chasterToken.value.trim();
@@ -331,96 +337,54 @@ els.btnTts.addEventListener("click", () => {
     settings.chasterPenaltySec = Math.max(60, Number(els.chasterPenSec.value) || 300);
     settings.auditEndpoint = els.auditEndpoint.value.trim();
     saveSettings(settings);
-    applySettingsToModules();
+    applySettings();
   });
 });
 
-// Hardware connection buttons
+// Device buttons
 els.btnConnectBase.addEventListener("click", async () => {
-  try {
-    await bleBaseProvider.connect();
-    showToast("Сенсорная база подключена по BLE!");
-  } catch (e) {
-    showToast(e.message, 3800);
-  }
+  try { await bleBaseProvider.connect(); showToast("Сенсорная база подключена!"); } catch (e) { showToast(e.message, 3800); }
 });
 els.btnTareBase.addEventListener("click", async () => {
-  try {
-    await bleBaseProvider.tare();
-    showToast("Ноль датчиков сброшен (Tare OK)");
-  } catch (e) {
-    showToast("Ошибка Tare: " + e.message);
-  }
+  try { await bleBaseProvider.tare(); showToast("Ноль датчиков сброшен!"); } catch (e) { showToast(e.message); }
 });
 els.btnConnectCam.addEventListener("click", async () => {
   if (cameraProvider.active) {
     cameraProvider.stop();
-    els.pillCam.classList.remove("on");
-    els.pillCam.textContent = "Камера: выкл";
-    updatePipVisibility();
+    els.chipCam.classList.remove("on");
+    els.chipCam.textContent = "Камера: выкл";
+    showToast("Камера выключена");
     return;
   }
   try {
     showToast("Загрузка MediaPipe...");
     await cameraProvider.start("user");
-    els.pillCam.classList.add("on");
-    els.pillCam.textContent = "Камера: OK";
-    updatePipVisibility();
+    els.chipCam.classList.add("on");
+    els.chipCam.textContent = "Камера: OK";
     showToast("Камера активна");
-  } catch (e) {
-    showToast("Ошибка камеры: " + e.message, 3500);
-  }
+  } catch (e) { showToast("Ошибка камеры: " + e.message, 3500); }
 });
 els.btnCaptureFaceRef.addEventListener("click", () => {
   const ref = cameraProvider.captureFaceRef();
-  if (ref > 0) {
-    settings.faceHRef = ref;
-    saveSettings(settings);
-    showToast(`Эталон лица сохранён (${(ref * 100).toFixed(0)}%)`);
-  } else {
-    showToast("Лицо не найдено в камере");
-  }
+  if (ref > 0) { settings.faceHRef = ref; saveSettings(settings); showToast(`Эталон лица сохранён (${(ref * 100).toFixed(0)}%)`); }
+  else showToast("Лицо не найдено в камере");
 });
 els.btnConnectLock.addEventListener("click", async () => {
-  try {
-    await lockBox.connect();
-    showToast("Lock Box подключён по BLE!");
-  } catch (e) {
-    showToast(e.message, 3800);
-  }
+  try { await lockBox.connect(); showToast("Lock Box подключён!"); } catch (e) { showToast(e.message, 3800); }
 });
 
-// --- Video Challenge Lab & Funscript ---
-const vcalCtx = els.videoCalCanvas.getContext("2d");
-
-function drawVideoCalFrame() {
-  const v = els.challengeVideo;
-  if (!v.videoWidth) return;
-  els.videoCalCanvas.width = Math.min(480, v.videoWidth);
-  els.videoCalCanvas.height = Math.round((els.videoCalCanvas.width / v.videoWidth) * v.videoHeight);
-  vcalCtx.drawImage(v, 0, 0, els.videoCalCanvas.width, els.videoCalCanvas.height);
-  if (vidCalPoints.length > 0) {
-    vcalCtx.strokeStyle = "#38bdf8";
-    vcalCtx.lineWidth = 3;
-    vcalCtx.beginPath();
-    vidCalPoints.forEach((p, i) => {
-      const x = p.x * els.videoCalCanvas.width;
-      const y = p.y * els.videoCalCanvas.height;
-      if (i === 0) vcalCtx.moveTo(x, y); else vcalCtx.lineTo(x, y);
-    });
-    vcalCtx.stroke();
-    vidCalPoints.forEach((p, i) => {
-      vcalCtx.fillStyle = i === 0 ? "#38bdf8" : (i === vidCalPoints.length - 1 ? "#22c55e" : "#fff");
-      vcalCtx.beginPath();
-      vcalCtx.arc(p.x * els.videoCalCanvas.width, p.y * els.videoCalCanvas.height, 6, 0, Math.PI * 2);
-      vcalCtx.fill();
-    });
-  }
+// --- Video Studio (Extract + Live Overlay + Download Video) ---
+function stopStudioPreview() {
+  previewOverlayActive = false;
+  els.btnPreviewOverlay.classList.remove("active");
+  els.btnPreviewOverlay.textContent = "▶ Превью с волной";
+  if (!engine.active && !els.challengeVideo.paused) els.challengeVideo.pause();
 }
 
 els.videoFileInput.addEventListener("change", async () => {
   const file = els.videoFileInput.files && els.videoFileInput.files[0];
   if (!file) return;
+  stopStudioPreview();
   if (activeVideoUrl) URL.revokeObjectURL(activeVideoUrl);
   activeVideoUrl = URL.createObjectURL(file);
   els.challengeVideo.src = activeVideoUrl;
@@ -428,49 +392,48 @@ els.videoFileInput.addEventListener("change", async () => {
   els.challengeVideo.currentTime = Math.min(1, els.challengeVideo.duration / 4);
   await new Promise((res) => { els.challengeVideo.onseeked = () => res(); });
   vidCalPoints = [];
-  drawVideoCalFrame();
-  els.extractStatus.textContent = `Загружено «${file.name}» (${els.challengeVideo.duration.toFixed(1)}с). Тапните 2–4 точки вдоль оси (0% → 100%).`;
-  updatePipVisibility();
+  studioRenderer.drawFrame(els.challengeVideo, null, vidCalPoints);
+  els.extractStatus.textContent = `Загружено «${file.name}» (${els.challengeVideo.duration.toFixed(1)}с). Тапни на кончик (0%) и основание (100%) прямо на кадре.`;
 });
 
-els.videoCalCanvas.addEventListener("pointerdown", (e) => {
-  if (!activeVideoUrl || vidCalPoints.length >= 4) return;
-  const r = els.videoCalCanvas.getBoundingClientRect();
+els.videoStudioCanvas.addEventListener("pointerdown", (e) => {
+  if (!activeVideoUrl || previewOverlayActive || vidCalPoints.length >= 4) return;
+  const r = els.videoStudioCanvas.getBoundingClientRect();
   vidCalPoints.push({
     x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)),
     y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)),
   });
-  drawVideoCalFrame();
-  els.extractStatus.textContent = `Точек оси: ${vidCalPoints.length}/4 (минимум 2). Жмите «Извлечь паттерн».`;
+  studioRenderer.drawFrame(els.challengeVideo, null, vidCalPoints);
+  els.extractStatus.textContent = `Отмечено точек: ${vidCalPoints.length}/4 (минимум 2). Нажми «⚡ Снять ритм».`;
 });
 
 els.btnClearVidPts.addEventListener("click", () => {
+  stopStudioPreview();
   vidCalPoints = [];
-  drawVideoCalFrame();
+  if (activeVideoUrl) studioRenderer.drawFrame(els.challengeVideo, null, vidCalPoints);
 });
 
 els.btnExtractVid.addEventListener("click", async () => {
   if (!activeVideoUrl || vidCalPoints.length < 2) {
-    showToast("Загрузите видео и поставьте 2–4 точки оси");
+    showToast("Сначала загрузи видео и тапни минимум 2 точки на кадре");
     return;
   }
+  stopStudioPreview();
   els.btnExtractVid.disabled = true;
   try {
     const fileName = (els.videoFileInput.files[0]?.name || "Видео").replace(/\.[^.]+$/, "");
     const track = await videoExtractor.extract(els.challengeVideo, vidCalPoints, {
       name: fileName,
-      onProgress: (pct, cur, tot) => {
-        els.extractStatus.textContent = `Анализ видео: ${pct}% (${cur}/${tot} кадров)...`;
-      },
+      onProgress: (pct, cur, tot) => { els.extractStatus.textContent = `Анализ видео: ${pct}% (${cur}/${tot})...`; },
     });
     tracks = saveChallengeTrack(track);
     modes.video_challenge.setTrack(track);
-    els.modeSel.value = "video_challenge";
-    activeMode = modes.video_challenge;
     renderTrackList();
-    els.trackSel.value = track.id;
-    els.extractStatus.textContent = `Готово! «${track.name}» (${track.durationSec}с, лицо найдено в ${track.detectedPct}% кадров).`;
-    showToast("Видео-челлендж создан!");
+    els.extractStatus.textContent = `Ритм снят! «${track.name}» (${track.durationSec}с, лицо в ${track.detectedPct}% кадров). Жми «▶ Превью с волной» или «⬇ Скачать видео».`;
+    els.challengeVideo.currentTime = 0;
+    await new Promise((r) => { els.challengeVideo.onseeked = () => r(); });
+    studioRenderer.drawFrame(els.challengeVideo, track, [], track.name);
+    showToast("Ритм успешно снят с видео!");
   } catch (e) {
     els.extractStatus.textContent = "Ошибка: " + e.message;
   } finally {
@@ -478,79 +441,80 @@ els.btnExtractVid.addEventListener("click", async () => {
   }
 });
 
+els.btnPreviewOverlay.addEventListener("click", async () => {
+  if (!activeVideoUrl || !modes.video_challenge.track) {
+    showToast("Сначала загрузи видео и сними/импортируй ритм");
+    return;
+  }
+  if (previewOverlayActive) {
+    stopStudioPreview();
+    return;
+  }
+  previewOverlayActive = true;
+  els.btnPreviewOverlay.classList.add("active");
+  els.btnPreviewOverlay.textContent = "■ Стоп превью";
+  els.challengeVideo.currentTime = 0;
+  els.challengeVideo.loop = true;
+  await els.challengeVideo.play().catch(() => {});
+});
+
+els.btnExportOverlayVid.addEventListener("click", async () => {
+  if (!activeVideoUrl || !modes.video_challenge.track) {
+    showToast("Сначала загрузи видео и сними ритм");
+    return;
+  }
+  stopStudioPreview();
+  els.challengeVideo.loop = false;
+  els.btnExportOverlayVid.disabled = true;
+  try {
+    const ext = await studioRenderer.exportOverlayVideo(els.challengeVideo, modes.video_challenge.track, {
+      onProgress: (p) => { els.extractStatus.textContent = `Рендер видео с наложенной волной: ${p}%...`; },
+    });
+    els.extractStatus.textContent = `Готово! Видео с наложенным ритмом (.${ext}) сохранено.`;
+    showToast(`Видео (.${ext}) скачано!`);
+  } catch (e) {
+    showToast("Ошибка экспорта: " + e.message, 3800);
+  } finally {
+    els.btnExportOverlayVid.disabled = false;
+  }
+});
+
 els.funscriptFileInput.addEventListener("change", async () => {
   const file = els.funscriptFileInput.files && els.funscriptFileInput.files[0];
   if (!file) return;
   try {
-    const parsed = JSON.parse(await file.text());
-    const track = VideoChallengeMode.parseTrack(parsed, file.name.replace(/\.[^.]+$/, ""));
+    const track = VideoChallengeMode.parseTrack(JSON.parse(await file.text()), file.name.replace(/\.[^.]+$/, ""));
     tracks = saveChallengeTrack(track);
     modes.video_challenge.setTrack(track);
-    els.modeSel.value = "video_challenge";
-    activeMode = modes.video_challenge;
     renderTrackList();
-    els.trackSel.value = track.id;
     els.extractStatus.textContent = `Импортирован трек «${track.name}» (${track.durationSec}с).`;
-    showToast("Трек импортирован!");
-  } catch (e) {
-    showToast("Ошибка импорта: " + e.message, 3500);
-  }
+    showToast("Трек .funscript загружен!");
+  } catch (e) { showToast("Ошибка: " + e.message, 3500); }
 });
 
 els.trackSel.addEventListener("change", () => {
   const all = [VideoChallengeMode.createDemoTrack(), ...tracks];
   const found = all.find((t) => t.id === els.trackSel.value);
-  if (found) {
-    modes.video_challenge.setTrack(found);
-    els.modeSel.value = "video_challenge";
-    activeMode = modes.video_challenge;
-  }
+  if (found) modes.video_challenge.setTrack(found);
 });
 
 els.btnExportFunscript.addEventListener("click", () => {
   const tr = modes.video_challenge.track;
   if (!tr) return;
-  const fs = VideoChallengeMode.toFunscript(tr);
-  const blob = new Blob([JSON.stringify(fs)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify(VideoChallengeMode.toFunscript(tr))], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = url;
-  a.download = `${tr.name.replace(/\s+/g, "_")}.funscript`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  a.href = url; a.download = `${tr.name.replace(/\s+/g, "_")}.funscript`;
+  document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 });
 
-// --- Audit Drawer ---
-function renderAuditDrawer() {
-  const snaps = mediaAudit.lastSnapshots;
-  els.auditSummary.textContent = snaps.length
-    ? `Снято ${snaps.length} случайных кадров за последнюю сессию. Хранятся только локально в памяти.`
-    : "Пока нет кадров аудита (активируйте камеру и проведите сессию).";
-  els.auditGrid.innerHTML = "";
-  for (const s of snaps) {
-    const card = document.createElement("div");
-    card.className = "audit-card";
-    card.innerHTML = `
-      <img src="${s.dataUrl}" alt="Audit frame" />
-      <div class="meta">D:${s.depthPct}% ${s.reasons.length ? "· " + s.reasons.join(",") : "· OK"}</div>
-    `;
-    els.auditGrid.appendChild(card);
-  }
-}
-
+// Audit buttons
 els.btnRunRemoteAudit.addEventListener("click", async () => {
-  try {
-    const res = await mediaAudit.runRemoteAudit();
-    showToast("Ответ сервера аудита: " + JSON.stringify(res).slice(0, 80), 4000);
-  } catch (e) {
-    showToast(e.message, 3500);
-  }
+  try { const res = await mediaAudit.runRemoteAudit(); showToast("Сервер аудита: " + JSON.stringify(res).slice(0, 80), 4000); }
+  catch (e) { showToast(e.message, 3500); }
 });
-els.btnExportAudit.addEventListener("click", () => {
-  mediaAudit.exportAuditJson(lastSessionSummary);
-});
+els.btnExportAudit.addEventListener("click", () => mediaAudit.exportAuditJson(lastSessionSummary));
 
 // --- Main Loop ---
 window.addEventListener("resize", () => waveCanvas.resize());
@@ -558,79 +522,52 @@ window.addEventListener("resize", () => waveCanvas.resize());
 function tick(nowMs) {
   requestAnimationFrame(tick);
 
-  if (cameraProvider.active) {
-    cameraProvider.update(nowMs);
+  if (cameraProvider.active) cameraProvider.update(nowMs);
+
+  // Live overlay preview inside Video Studio
+  if (previewOverlayActive && els.scrSetup.classList.contains("active")) {
+    studioRenderer.drawFrame(els.challengeVideo, modes.video_challenge.track, [], modes.video_challenge.track?.name || "");
   }
+
+  if (!engine.active) return;
 
   const frame = fusion.getFrame(nowMs);
-  const snapFn = settings.auditEnabled && cameraProvider.active
-    ? () => cameraProvider.captureSnapshotDataUrl()
-    : null;
+  const snapFn = settings.auditEnabled && cameraProvider.active ? () => cameraProvider.captureSnapshotDataUrl() : null;
+  const ac = antiCheat.evaluate(frame, frame.dt, nowMs, snapFn);
+  const isCheat = !ac.isValid;
+  const stepRes = engine.step(frame, ac, nowMs);
+  if (!stepRes) return;
 
-  let inZone = true;
-  let isCheat = false;
-  let target = activeMode.getTarget(engine.active ? engine.elapsedSec : 0);
+  const { target, inZone, accuracyPct } = stepRes;
+  lastTargetDepth = target.targetDepth;
 
-  if (engine.active) {
-    const ac = antiCheat.evaluate(frame, frame.dt, nowMs, snapFn);
-    isCheat = !ac.isValid;
-    const stepRes = engine.step(frame, ac, nowMs);
-    if (stepRes) {
-      target = stepRes.target;
-      inZone = stepRes.inZone;
-      lastTargetDepth = target.targetDepth;
-      els.mAcc.textContent = `${stepRes.accuracyPct}%`;
-      els.mReps.textContent = `Повт: ${engine.reps} (${stepRes.rpm}/м)`;
-    }
-
-    // Metronome tick on rhythm wave half-beats
-    if (typeof target.beatPhase === "number") {
-      const beatIdx = Math.floor(engine.elapsedSec * (target.bpm / 60) * 2);
-      if (beatIdx !== lastBeatIdx) {
-        lastBeatIdx = beatIdx;
-        audio.metronomeTick(beatIdx % 2 === 0);
-      }
-    }
-
-    waveCanvas.pushSample(engine.elapsedSec, frame.depthPct, inZone, isCheat);
-    renderLives();
-
-    // Update big visual cues
-    els.cueMain.className = "cue-main " + (isCheat ? "cue-bad" : `cue-${target.cueType || "ok"}`);
-    els.cueMain.textContent = isCheat ? `✖ ЧИТ: ${ac.reasons[0]}` : target.cue;
-    els.cueSub.textContent = target.phaseLabel;
-  } else {
-    els.cueMain.className = "cue-main";
-    els.cueMain.textContent = activeMode.name;
-    els.cueSub.textContent = "Нажмите «▶ Старт» для начала сессии";
+  if (typeof target.beatPhase === "number") {
+    const beatIdx = Math.floor(engine.elapsedSec * (target.bpm / 60) * 2);
+    if (beatIdx !== lastBeatIdx) { lastBeatIdx = beatIdx; audio.metronomeTick(beatIdx % 2 === 0); }
   }
 
-  // HUD updates
   els.mDepth.textContent = `${Math.round(frame.depthPct)}%`;
-  els.mMm.textContent = `${frame.depthMm} мм`;
-  els.mCombo.textContent = `×${engine.combo}`;
-  els.mHold.textContent = `Удерж: ${(engine.currentHoldMs / 1000).toFixed(1)}с`;
-  els.mForce.textContent = frame.forceGrams !== null ? `${frame.forceGrams} г` : "--";
-  els.mSource.textContent = frame.source.toUpperCase();
+  els.mAcc.textContent = `${accuracyPct}%`;
+  els.mReps.textContent = `${engine.reps} · ×${engine.combo}`;
+  els.mHold.textContent = `${(engine.currentHoldMs / 1000).toFixed(1)}с`;
 
-  els.stage.classList.remove("state-ok", "state-warn", "state-bad");
-  if (engine.active) {
-    els.stage.classList.add(isCheat ? "state-bad" : (inZone ? "state-ok" : "state-warn"));
+  els.cueMain.className = "cue-main " + (isCheat ? "cue-bad" : `cue-${target.cueType || "ok"}`);
+  els.cueMain.textContent = isCheat ? `✖ ЧИТ: ${ac.reasons[0]}` : target.cue;
+  els.cueSub.textContent = target.phaseLabel;
+
+  els.playStage.classList.remove("state-ok", "state-warn", "state-bad");
+  els.playStage.classList.add(isCheat ? "state-bad" : (inZone ? "state-ok" : "state-warn"));
+  renderLives();
+
+  if (selectedModeId === "video_challenge" && activeVideoUrl) {
+    playVideoRenderer.drawFrame(els.challengeVideo, modes.video_challenge.track, [], `Твоя глубина: ${Math.round(frame.depthPct)}%`);
+  } else {
+    waveCanvas.pushSample(engine.elapsedSec, frame.depthPct, inZone, isCheat);
+    waveCanvas.render({ mode: activeMode, nowSec: engine.elapsedSec, currentDepth: frame.depthPct, inZone, isCheat, active: true });
   }
-
-  waveCanvas.render({
-    mode: activeMode,
-    nowSec: engine.active ? engine.elapsedSec : 0,
-    currentDepth: frame.depthPct,
-    inZone,
-    isCheat,
-    active: engine.active,
-  });
 }
 
-// Init
-applySettingsToModules();
-renderLives();
-renderTrackList();
+applySettings();
 renderRecords();
+renderTrackList();
 requestAnimationFrame(tick);
