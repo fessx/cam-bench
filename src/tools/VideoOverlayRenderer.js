@@ -34,27 +34,42 @@ export class VideoOverlayRenderer {
     // 1. Base video frame
     ctx.drawImage(videoEl, 0, 0, w, h);
 
-    // 2. Calibration axis points (if marking axis and no track yet)
+    // 2. Calibration axis points (supports sparse 4-slot array or dense polyline)
     if (calPoints && calPoints.length > 0 && !track) {
-      ctx.save();
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      calPoints.forEach((p, i) => {
-        const x = p.x * w, y = p.y * h;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
-      calPoints.forEach((p, i) => {
-        ctx.fillStyle = i === 0 ? "#38bdf8" : (i === calPoints.length - 1 ? "#22c55e" : "#fff");
-        ctx.beginPath();
-        ctx.arc(p.x * w, p.y * h, 7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#fff";
-        ctx.font = "bold 11px system-ui, sans-serif";
-        ctx.fillText(i === 0 ? "0%" : (i === calPoints.length - 1 ? "100%" : `${i + 1}`), p.x * w + 10, p.y * h + 4);
-      });
-      ctx.restore();
+      const slotLabels = ["Головка", "Ствол", "Горло", "По яйца"];
+      const slotColors = ["#38bdf8", "#facc15", "#fb923c", "#22c55e"];
+      const placed = calPoints.map((p, i) => (p ? { ...p, idx: i } : null)).filter(Boolean);
+      if (placed.length > 0) {
+        ctx.save();
+        if (placed.length >= 2) {
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          placed.forEach((p, k) => {
+            const x = p.x * w, y = p.y * h;
+            if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        }
+        placed.forEach((p) => {
+          const x = p.x * w, y = p.y * h;
+          const col = slotColors[p.idx] || "#fff";
+          const lbl = calPoints.length === 4 ? (slotLabels[p.idx] || `${p.idx + 1}`) : (p.idx === 0 ? "0%" : (p.idx === calPoints.length - 1 ? "100%" : `${p.idx + 1}`));
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(x, y, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#090b10";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.font = "bold 12px system-ui, sans-serif";
+          ctx.fillStyle = "#090b10";
+          ctx.fillText(lbl, x + 11, y + 5);
+          ctx.fillStyle = col;
+          ctx.fillText(lbl, x + 10, y + 4);
+        });
+        ctx.restore();
+      }
       return;
     }
 
