@@ -6,7 +6,7 @@ import { RhythmWaveMode } from "./modes/RhythmWaveMode.js";
 import { DeepHoldMode } from "./modes/DeepHoldMode.js";
 import { PhaseAltMode } from "./modes/PhaseAltMode.js";
 import { VideoChallengeMode } from "./modes/VideoChallengeMode.js";
-import { VideoExtractor } from "./tools/VideoExtractor.js";
+import { VideoExtractor, sampleKeyframeAxis } from "./tools/VideoExtractor.js";
 import { VideoOverlayRenderer } from "./tools/VideoOverlayRenderer.js";
 import { MockDepthProvider } from "./providers/MockDepthProvider.js";
 import { BleBaseProvider } from "./providers/BleBaseProvider.js";
@@ -35,7 +35,8 @@ const els = {
   setupVideoStudio: $("setupVideoStudio"), trackSel: $("trackSel"),
   videoFileInput: $("videoFileInput"), funscriptFileInput: $("funscriptFileInput"),
   videoStudioCanvas: $("videoStudioCanvas"), extractStatus: $("extractStatus"),
-  btnClearVidPts: $("btnClearVidPts"), btnExtractVid: $("btnExtractVid"),
+  vidScrub: $("vidScrub"), vidTimeLbl: $("vidTimeLbl"), kfInterpSel: $("kfInterpSel"), kfList: $("kfList"),
+  btnClearVidPts: $("btnClearVidPts"), btnExtractVid: $("btnExtractVid"), btnInvertTrack: $("btnInvertTrack"),
   btnPreviewOverlay: $("btnPreviewOverlay"), btnExportOverlayVid: $("btnExportOverlayVid"), btnExportFunscript: $("btnExportFunscript"),
   btnLaunchPlay: $("btnLaunchPlay"),
   // Play
@@ -58,7 +59,8 @@ const els = {
 let settings = loadSettings();
 let tracks = loadChallengeTracks();
 let activeVideoUrl = null;
-let vidCalPoints = [];
+let vidKeyframes = []; // Array<{ t: number, pts: [{x,y}, {x,y}] }>
+let pendingPts = [];   // 0..1 point currently being placed at current video timestamp
 let previewOverlayActive = false;
 let lastSessionSummary = null;
 let lastTargetDepth = 20;
@@ -143,7 +145,8 @@ function openModeSetup(modeId) {
   els.setupVideoStudio.style.display = modeId === "video_challenge" ? "flex" : "none";
   if (modeId === "video_challenge") {
     renderTrackList();
-    if (activeVideoUrl) studioRenderer.drawFrame(els.challengeVideo, modes.video_challenge.track, vidCalPoints);
+    renderKeyframeChips();
+    if (activeVideoUrl) redrawStudioFrame();
   }
   showScreen("scrSetup");
 }
@@ -373,7 +376,54 @@ els.btnConnectLock.addEventListener("click", async () => {
   try { await lockBox.connect(); showToast("Lock Box подключён!"); } catch (e) { showToast(e.message, 3800); }
 });
 
-// --- Video Studio (Extract + Live Overlay + Download Video) ---
+// --- Video Studio (Keyframes + Auto-PCA + Live Overlay + Download Video) ---
+function fmtSec(s) {
+  const sec = Math.max(0, Math.floor(s || 0));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+}
+
+function redrawStudioFrame() {
+  if (!activeVideoUrl || !els.challengeVideo.videoWidth) return;
+  const curT = els.challengeVideo.currentTime || 0;
+  els.vidTimeLbl.textContent = `${fmtSec(curT)} / ${fmtSec(els.challengeVideo.duration)}`;
+  if (previewOverlayActive) {
+    studioRenderer.drawFrame(els.challengeVideo, modes.video_challenge.track, [], modes.video_challenge.track?.name || "");
+    return;
+  }
+  const activePts = pendingPts.length > 0
+    ? pendingPts
+    : sampleKeyframeAxis(vidKeyframes, curT, els.kfInterpSel.value);
+  studioRenderer.drawFrame(els.challengeVideo, null, activePts || []);
+}
+
+function renderKeyframeChips() {
+  els.kfList.innerHTML = "";
+  if (vidKeyframes.length === 0) {
+    els.kfList.innerHTML = `<span style="font-size:10px; color:var(--muted);">Ключевых точек: 0 (включится Авто-режим без точек)</span>`;
+    return;
+  }
+  vidKeyframes.sort((a, b) => a.t - b.t);
+  vidKeyframes.forEach((kf, idx) => {
+    const chip = document.createElement("span");
+    chip.className = "chip accent";
+    chip.textContent = `◆ ${fmtSec(kf.t)} ×`;
+    chip.title = "Тап: перейти · Повторно: удалить";
+    chip.addEventListener("click", async () => {
+      if (Math.abs((els.challengeVideo.currentTime || 0) - kf.t) < 0.4) {
+        vidKeyframes.splice(idx, 1);
+        renderKeyframeChips();
+        redrawStudioFrame();
+      } else {
+        els.challengeVideo.currentTime = kf.t;
+        els.vidScrub.value = String(kf.t);
+        await new Promise((r) => { els.challengeVideo.onseeked = () => r(); });
+        redrawStudioFrame();
+      }
+    });
+    els.kfList.appendChild(chip);
+  });
+}
+
 function stopStudioPreview() {
   previewOverlayActive = false;
   els.btnPreviewOverlay.classList.remove("active");
@@ -389,48 +439,79 @@ els.videoFileInput.addEventListener("change", async () => {
   activeVideoUrl = URL.createObjectURL(file);
   els.challengeVideo.src = activeVideoUrl;
   await new Promise((res) => { els.challengeVideo.onloadeddata = () => res(); });
-  els.challengeVideo.currentTime = Math.min(1, els.challengeVideo.duration / 4);
+  els.vidScrub.max = String(Math.max(0.1, els.challengeVideo.duration || 10));
+  const startT = Math.min(1, (els.challengeVideo.duration || 4) / 4);
+  els.challengeVideo.currentTime = startT;
+  els.vidScrub.value = String(startT);
   await new Promise((res) => { els.challengeVideo.onseeked = () => res(); });
-  vidCalPoints = [];
-  studioRenderer.drawFrame(els.challengeVideo, null, vidCalPoints);
-  els.extractStatus.textContent = `Загружено «${file.name}» (${els.challengeVideo.duration.toFixed(1)}с). Тапни на кончик (0%) и основание (100%) прямо на кадре.`;
+  vidKeyframes = [];
+  pendingPts = [];
+  renderKeyframeChips();
+  redrawStudioFrame();
+  els.extractStatus.textContent = `Загружено «${file.name}». Жми «⚡ Снять ритм» (Авто) или расставь по 2 точки в разных частях видео через ползунок.`;
 });
 
+els.vidScrub.addEventListener("input", async () => {
+  if (!activeVideoUrl) return;
+  stopStudioPreview();
+  pendingPts = [];
+  els.challengeVideo.currentTime = Number(els.vidScrub.value);
+  await new Promise((r) => { els.challengeVideo.onseeked = () => r(); });
+  redrawStudioFrame();
+});
+
+els.kfInterpSel.addEventListener("change", () => redrawStudioFrame());
+
 els.videoStudioCanvas.addEventListener("pointerdown", (e) => {
-  if (!activeVideoUrl || previewOverlayActive || vidCalPoints.length >= 4) return;
+  if (!activeVideoUrl || previewOverlayActive) return;
   const r = els.videoStudioCanvas.getBoundingClientRect();
-  vidCalPoints.push({
+  const pt = {
     x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)),
     y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)),
-  });
-  studioRenderer.drawFrame(els.challengeVideo, null, vidCalPoints);
-  els.extractStatus.textContent = `Отмечено точек: ${vidCalPoints.length}/4 (минимум 2). Нажми «⚡ Снять ритм».`;
+  };
+  pendingPts.push(pt);
+  const curT = Number((els.challengeVideo.currentTime || 0).toFixed(2));
+  if (pendingPts.length === 1) {
+    els.extractStatus.textContent = `Точка 1 (0% кончик) на ${fmtSec(curT)}. Теперь тапни на основание (100%).`;
+  } else if (pendingPts.length >= 2) {
+    // Replace existing keyframe within 0.5s or add new one
+    vidKeyframes = vidKeyframes.filter((kf) => Math.abs(kf.t - curT) > 0.5);
+    vidKeyframes.push({ t: curT, pts: [...pendingPts] });
+    pendingPts = [];
+    renderKeyframeChips();
+    els.extractStatus.textContent = `Ключевой кадр на ${fmtSec(curT)} сохранён! Перемотай видео в другое место, чтобы добавить ещё, или жми «⚡ Снять ритм».`;
+  }
+  redrawStudioFrame();
 });
 
 els.btnClearVidPts.addEventListener("click", () => {
   stopStudioPreview();
-  vidCalPoints = [];
-  if (activeVideoUrl) studioRenderer.drawFrame(els.challengeVideo, null, vidCalPoints);
+  vidKeyframes = [];
+  pendingPts = [];
+  renderKeyframeChips();
+  redrawStudioFrame();
 });
 
 els.btnExtractVid.addEventListener("click", async () => {
-  if (!activeVideoUrl || vidCalPoints.length < 2) {
-    showToast("Сначала загрузи видео и тапни минимум 2 точки на кадре");
+  if (!activeVideoUrl) {
+    showToast("Сначала загрузи видео");
     return;
   }
   stopStudioPreview();
   els.btnExtractVid.disabled = true;
   try {
     const fileName = (els.videoFileInput.files[0]?.name || "Видео").replace(/\.[^.]+$/, "");
-    const track = await videoExtractor.extract(els.challengeVideo, vidCalPoints, {
+    const track = await videoExtractor.extract(els.challengeVideo, vidKeyframes, {
+      interpMode: els.kfInterpSel.value,
       name: fileName,
-      onProgress: (pct, cur, tot) => { els.extractStatus.textContent = `Анализ видео: ${pct}% (${cur}/${tot})...`; },
+      onProgress: (pct, cur, tot) => { els.extractStatus.textContent = `Анализ видео (${vidKeyframes.length ? "Keyframes" : "Авто"}): ${pct}% (${cur}/${tot})...`; },
     });
     tracks = saveChallengeTrack(track);
     modes.video_challenge.setTrack(track);
     renderTrackList();
-    els.extractStatus.textContent = `Ритм снят! «${track.name}» (${track.durationSec}с, лицо в ${track.detectedPct}% кадров). Жми «▶ Превью с волной» или «⬇ Скачать видео».`;
+    els.extractStatus.textContent = `Ритм снят [${track.modeUsed}]! «${track.name}» (${track.durationSec}с, лицо ${track.detectedPct}%). Жми «▶ Превью с волной» или «⬇ Скачать видео».`;
     els.challengeVideo.currentTime = 0;
+    els.vidScrub.value = "0";
     await new Promise((r) => { els.challengeVideo.onseeked = () => r(); });
     studioRenderer.drawFrame(els.challengeVideo, track, [], track.name);
     showToast("Ритм успешно снят с видео!");
@@ -439,6 +520,15 @@ els.btnExtractVid.addEventListener("click", async () => {
   } finally {
     els.btnExtractVid.disabled = false;
   }
+});
+
+els.btnInvertTrack.addEventListener("click", () => {
+  const tr = modes.video_challenge.track;
+  if (!tr || !tr.depths) return;
+  tr.depths = tr.depths.map((d) => Math.max(0, Math.min(100, 100 - d)));
+  tracks = saveChallengeTrack(tr);
+  if (activeVideoUrl) studioRenderer.drawFrame(els.challengeVideo, tr, [], tr.name);
+  showToast("Волна перевёрнута (0% ↔ 100%)");
 });
 
 els.btnPreviewOverlay.addEventListener("click", async () => {
