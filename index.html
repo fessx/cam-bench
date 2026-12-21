@@ -254,8 +254,8 @@
           <input id="scaleRange" type="range" min="115" max="180" value="135" />
         </div>
         <div class="field">
-          <span>Порог вылета u: <b id="overVal">115%</b></span>
-          <input id="overRange" type="range" min="105" max="140" value="115" />
+          <span>Порог вылета u: <b id="overVal">125%</b></span>
+          <input id="overRange" type="range" min="105" max="150" value="125" />
         </div>
         <div class="field">
           <span>Разрешение камеры</span>
@@ -386,7 +386,7 @@
     let corridorPct = 30;
     let emaAlpha = 0.35;
     let maxFaceScale = 1.35;
-    let maxOvershootPct = 115;
+    let maxOvershootPct = 125;
     let faceHRef = 0; // Эталонная высота лица (faceH / canvasH)
     let lastFaceHNorm = 0;
 
@@ -1329,14 +1329,12 @@
       const poly = buildPolyline(w, h);
       drawAxis(w, h, poly);
 
-      // Выбор угла пре-поворота
+      // Выбор угла пре-поворота (в Auto ограничиваем [-75°, +75°], чтобы не переворачивало кадр вверх ногами)
       if (rotMode !== "auto") {
         activeRotDeg = Number(rotMode);
       } else if (faceLostSinceTs > 0 && now - faceLostSinceTs > 350 && now - lastSweepTs > 220) {
-        // Поиск потерянного лица перебором углов вокруг последнего успешного
-        const sweepOffsets = [0, 30, -30, 60, -60, 90, -90];
-        const base = lastGoodRotDeg;
-        activeRotDeg = wrap180(base + sweepOffsets[sweepIdx % sweepOffsets.length]);
+        const sweepCandidates = [lastGoodRotDeg, 0, 45, -45, 65, -65];
+        activeRotDeg = Math.max(-75, Math.min(75, sweepCandidates[sweepIdx % sweepCandidates.length]));
         sweepIdx++;
         lastSweepTs = now;
       }
@@ -1437,12 +1435,12 @@
           lastValidRoll = roll;
           lastGoodRotDeg = activeRotDeg;
 
-          // Плавная автоподстройка пре-поворота, чтобы в MediaPipe лицо приходило с seenRoll ≈ 0°
+          // Плавная автоподстройка пре-поворота, чтобы в MediaPipe лицо приходило с seenRoll ≈ 0° (в пределах ±75°)
           if (rotMode === "auto") {
-            const targetRot = wrap180(activeRotDeg - seenRoll);
-            const diff = wrap180(targetRot - activeRotDeg);
+            const targetRot = Math.max(-75, Math.min(75, wrap180(activeRotDeg - seenRoll)));
+            const diff = targetRot - activeRotDeg;
             if (Math.abs(seenRoll) > 8) {
-              activeRotDeg = wrap180(activeRotDeg + Math.max(-5, Math.min(5, diff * 0.22)));
+              activeRotDeg = Math.max(-75, Math.min(75, activeRotDeg + Math.max(-5, Math.min(5, diff * 0.22))));
             }
           }
 
@@ -1504,10 +1502,10 @@
             prevSmoothDepth = smoothDepth;
             smoothDepth = emaAlpha * rawDepth + (1 - emaAlpha) * smoothDepth;
 
-            // --- Античит v3 ---
+            // --- Античит v3.1 ---
             if (rawDepth < 20) {
               mouthOpenLatch = false;
-            } else if (openRatio >= 0.04 || jawOpen >= 0.08) {
+            } else if (openRatio >= 0.03 || jawOpen >= 0.06) {
               mouthOpenLatch = true;
             }
 
@@ -1516,11 +1514,11 @@
             if (faceScale > 0 && faceScale > maxFaceScale) cheatCodes.push("S");
             if (offAxisPct > corridorPct) cheatCodes.push("O");
 
-            // Проверка рта на рабочей глубине (без mouthPucker!)
+            // Проверка рта на рабочей глубине (без mouthPucker!; закрытый рот mr < 0.01)
             if (rawDepth >= 25) {
               const mouthOk = rawDepth < 75
-                ? (openRatio >= 0.035 || jawOpen >= 0.06)
-                : (openRatio >= 0.02 && mouthOpenLatch);
+                ? (openRatio >= 0.025 || jawOpen >= 0.05)
+                : (openRatio >= 0.018 && mouthOpenLatch);
               if (!mouthOk) cheatCodes.push("M");
             }
 
@@ -1586,11 +1584,20 @@
       }
 
       if (poly && faceFound && cheatCodes.length > 0) {
-        const labels = { H: "РУКА", U: "ВЫЛЕТ>115%", S: "ПЕРСПЕКТИВА", M: "ЗАКРЫТ РОТ", O: "УХОД С ОСИ" };
+        const labels = { H: "РУКА", U: `ВЫЛЕТ>${maxOvershootPct}%`, S: "ПЕРСПЕКТИВА", M: "ЗАКРЫТ РОТ", O: "УХОД С ОСИ" };
         els.cheatBadge.textContent = cheatCodes.map((c) => labels[c]).join(" · ");
         els.cheatBadge.classList.add("show");
       } else {
         els.cheatBadge.classList.remove("show");
+      }
+
+      // Подсказка по позе/дистанции, когда тест не идёт и не калибруемся
+      if (!recActive && !isCalibrating && faceFound) {
+        const fhPct = Math.round(faceHNorm * 100);
+        const yawAbs = Math.round(Math.abs(yaw));
+        const yTag = yawAbs <= 45 ? "OK" : (yawAbs <= 55 ? "грань" : "ПРОФИЛЬ!");
+        const fTag = (fhPct >= 16 && fhPct <= 28) ? "OK" : (fhPct > 28 ? "БЛИЗКО" : "далеко");
+        els.banner.textContent = `Yaw: ${yawAbs}° (${yTag}) · Лицо: ${fhPct}% (${fTag}) · Rot: ${activeRotDeg >= 0 ? "+" : ""}${Math.round(activeRotDeg)}°`;
       }
 
       els.mDepth.textContent = poly ? `${Math.round(smoothDepth)}%` : "--%";
